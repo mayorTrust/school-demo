@@ -1,0 +1,291 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { SchoolProvider } from './context/SchoolContext.jsx';
+
+import HomePage from './pages/public/HomePage.jsx';
+import AboutPage from './pages/public/AboutPage.jsx';
+import AcademicsPage from './pages/public/AcademicsPage.jsx';
+import AdmissionsPage from './pages/public/AdmissionsPage.jsx';
+import SchoolLifePage from './pages/public/SchoolLifePage.jsx';
+import NewsEventsPage from './pages/public/NewsEventsPage.jsx';
+import ContactPage from './pages/public/ContactPage.jsx';
+
+import PortalLoginPage from './pages/auth/PortalLoginPage.jsx';
+
+import StudentDashboard from './pages/student/StudentDashboard.jsx';
+import StudentProfile from './pages/student/StudentProfile.jsx';
+import StudentSubjects from './pages/student/StudentSubjects.jsx';
+import StudentAttendance from './pages/student/StudentAttendance.jsx';
+import StudentResults from './pages/student/StudentResults.jsx';
+import StudentReportCards from './pages/student/StudentReportCards.jsx';
+import StudentExams from './pages/student/StudentExams.jsx';
+import StudentExamRunner from './pages/student/StudentExamRunner.jsx';
+import StudentAssignments from './pages/student/StudentAssignments.jsx';
+import StudentMaterials from './pages/student/StudentMaterials.jsx';
+import StudentTimetable from './pages/student/StudentTimetable.jsx';
+
+import TeacherDashboard from './pages/teacher/TeacherDashboard.jsx';
+import TeacherAttendance from './pages/teacher/TeacherAttendance.jsx';
+import TeacherExams from './pages/teacher/TeacherExams.jsx';
+import TeacherResults from './pages/teacher/TeacherResults.jsx';
+import TeacherAssignments from './pages/teacher/TeacherAssignments.jsx';
+
+import AdminDashboard from './pages/admin/AdminDashboard.jsx';
+import AdminStudents from './pages/admin/AdminStudents.jsx';
+import AdminTeachers from './pages/admin/AdminTeachers.jsx';
+import AdminAcademics from './pages/admin/AdminAcademics.jsx';
+import AdminResultsAndReports from './pages/admin/AdminResultsAndReports.jsx';
+import AdminAdmissions from './pages/admin/AdminAdmissions.jsx';
+import AdminSettings from './pages/admin/AdminSettings.jsx';
+
+import AnnouncementsPage from './pages/shared/AnnouncementsPage.jsx';
+
+function RoleRoute({ allowedRoles, children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F3F8F4] flex items-center justify-center">
+        <div className="text-sm font-medium text-slate-600">Loading Crestview Academy...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/portal/login" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    const home =
+      user.role === 'admin' ? '/portal/admin' : user.role === 'teacher' ? '/portal/teacher' : '/portal/student';
+    return <Navigate to={home} replace />;
+  }
+
+  return children;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <SchoolProvider>
+        <AuthProvider>
+          <Routes>
+            {/* Public Institutional Website */}
+            <Route path="/" element={<HomePage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/academics" element={<AcademicsPage />} />
+            <Route path="/admissions" element={<AdmissionsPage />} />
+            <Route path="/school-life" element={<SchoolLifePage />} />
+            <Route path="/news" element={<NewsEventsPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+
+            {/* Portal Sign In */}
+            <Route path="/portal/login" element={<PortalLoginPage />} />
+
+            {/* Student Portal */}
+            <Route
+              path="/portal/student"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentDashboard />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/profile"
+              element={
+                <RoleRoute allowedRoles={['student', 'teacher', 'admin']}>
+                  <StudentProfile />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/subjects"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentSubjects />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/attendance"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentAttendance />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/results"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentResults />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/report-cards"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentReportCards />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/exams"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentExams />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/exams/:examId/take"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentExamRunner />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/assignments"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentAssignments />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/materials"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentMaterials />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/timetable"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentTimetable />
+                </RoleRoute>
+              }
+            />
+
+            {/* Teacher Portal */}
+            <Route
+              path="/portal/teacher"
+              element={
+                <RoleRoute allowedRoles={['teacher', 'admin']}>
+                  <TeacherDashboard />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/teacher/attendance"
+              element={
+                <RoleRoute allowedRoles={['teacher', 'admin']}>
+                  <TeacherAttendance />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/teacher/exams"
+              element={
+                <RoleRoute allowedRoles={['teacher', 'admin']}>
+                  <TeacherExams />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/teacher/results"
+              element={
+                <RoleRoute allowedRoles={['teacher', 'admin']}>
+                  <TeacherResults />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/teacher/assignments"
+              element={
+                <RoleRoute allowedRoles={['teacher', 'admin']}>
+                  <TeacherAssignments />
+                </RoleRoute>
+              }
+            />
+
+            {/* Administration Console */}
+            <Route
+              path="/portal/admin"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminDashboard />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/students"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminStudents />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/teachers"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminTeachers />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/academics"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminAcademics />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/results"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminResultsAndReports />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/admissions"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminAdmissions />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/settings"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminSettings />
+                </RoleRoute>
+              }
+            />
+
+            {/* Shared Portal Announcements */}
+            <Route
+              path="/portal/announcements"
+              element={
+                <RoleRoute allowedRoles={['student', 'teacher', 'admin']}>
+                  <AnnouncementsPage />
+                </RoleRoute>
+              }
+            />
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AuthProvider>
+      </SchoolProvider>
+    </BrowserRouter>
+  );
+}
