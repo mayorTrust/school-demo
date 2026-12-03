@@ -36,6 +36,20 @@ jobs:
       - name: Build application
         run: npm run build
 
+      - name: Verify production build
+        run: |
+          echo "Checking production HTML..."
+          cat dist/index.html
+          if grep -q 'src/main.jsx' dist/index.html; then
+            echo "ERROR: Development HTML detected!"
+            exit 1
+          fi
+          if ! grep -q '/school-demo/assets/' dist/index.html; then
+            echo "ERROR: Incorrect asset base path!"
+            exit 1
+          fi
+          echo "Production build verified successfully!"
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
