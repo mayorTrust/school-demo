@@ -11,7 +11,7 @@ export function getAuthToken() {
 }
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: 'https://crestview-academy-api.onrender.com/api',
   withCredentials: true,
   headers: {
     'X-Requested-With': 'XMLHttpRequest',
