@@ -3,6 +3,7 @@ import path from 'path';
 import http from 'http';
 import express from 'express';
 import helmet from 'helmet';
+import cors from 'cors';
 import jwt from 'jsonwebtoken';
 import { Server as SocketIOServer } from 'socket.io';
 import { fileURLToPath } from 'url';
@@ -53,6 +54,15 @@ async function startServer() {
 
   // Trust proxy in hosted environments
   app.set('trust proxy', 1);
+
+  // Allow the deployed GitHub Pages frontend to access the API
+app.use(
+  cors({
+    origin: 'https://mayortrust.github.io',
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  })
+);
 
   // Security headers (allow iframe embedding in AI Studio preview and Google Fonts)
   app.use(
