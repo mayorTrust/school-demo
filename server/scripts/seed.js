@@ -51,7 +51,7 @@ export async function ensureDemoDataSeeded() {
         email: env.SCHOOL_DEFAULTS.email,
         phone: env.SCHOOL_DEFAULTS.phone,
         address: env.SCHOOL_DEFAULTS.address,
-        principalName: 'Mrs. Folasade Adebayo',
+        principalName: 'Mr. JUustice Chukwuonye',
         principalTitle: 'Principal',
         principalMessage:
           'At Crestview Academy, we raise young Nigerians who are academically strong, well-disciplined and ready to lead. With dedicated teachers, a safe learning environment and our online portal, parents can follow their child\'s progress every term while we prepare students for the BECE, WAEC and NECO examinations with confidence.',

@@ -1,3 +1,4 @@
+
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import api from '../services/api.js';
 
@@ -28,7 +29,7 @@ export function SchoolProvider({ children }) {
     email: 'admissions@crestview.sch.ng',
     phone: '+234 803 123 4567',
     address: 'Plot 12, Crestview Road, Ikeja, Lagos State, Nigeria',
-    principalName: 'Mrs. Folasade Adebayo',
+    principalName: 'Mr. Justice Chukwuonye',
     principalTitle: 'Principal',
     principalMessage:
       'At Crestview Academy, we raise young Nigerians who are academically strong, well-disciplined and ready to lead.',
