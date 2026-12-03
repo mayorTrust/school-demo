@@ -749,21 +749,21 @@
     "users": [
       {
         "email": "admin.demo@crestview.sch.ng",
-        "passwordHash": "$2b$08$faLQULSJaLo0C8l7B5Z2gOfOtcgQQAICjvqlpMEqiX1pUuPLkv2Yu",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Mrs. Folasade Adebayo (Demo Admin)",
         "role": "admin",
         "isActive": true,
         "isDemo": true,
         "_id": "5abb6361e817a0aa94812315",
         "createdAt": "2026-12-03T19:58:16.640Z",
-        "updatedAt": "2026-12-03T19:58:16.640Z",
+        "updatedAt": "2026-12-03T21:07:28.538Z",
         "avatarUrl": "",
         "phone": "",
-        "lastLoginAt": null
+        "lastLoginAt": "2026-12-03T21:07:28.538Z"
       },
       {
         "email": "d.okafor@crestview.sch.ng",
-        "passwordHash": "$2b$08$eJjZwCwzkqB0b3kyFxNs3.VQUGtd5hgEPV838L/.2B2nghhSxM47S",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Mr. Daniel Okafor",
         "role": "teacher",
         "phone": "+234 803 555 0121",
@@ -771,13 +771,13 @@
         "isDemo": true,
         "_id": "52376b0c8acd9934093c4baa",
         "createdAt": "2026-12-03T19:58:16.689Z",
-        "updatedAt": "2026-12-03T19:58:16.689Z",
+        "updatedAt": "2026-12-03T21:02:00.618Z",
         "avatarUrl": "",
-        "lastLoginAt": null
+        "lastLoginAt": "2026-12-03T21:02:00.617Z"
       },
       {
         "email": "b.ogunleye@crestview.sch.ng",
-        "passwordHash": "$2b$08$Vz.ofGv7rgqOzfIYJ45z4uGSGEpCek2Z/dJELQ1G23Z7554fkOqbW",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Mrs. Bukola Ogunleye",
         "role": "teacher",
         "phone": "+234 806 555 0132",
@@ -785,13 +785,13 @@
         "isDemo": true,
         "_id": "02c4eeada0696b1f87ddbfe2",
         "createdAt": "2026-12-03T19:58:17.040Z",
-        "updatedAt": "2026-12-03T19:58:17.040Z",
+        "updatedAt": "2026-12-03T21:00:32.044Z",
         "avatarUrl": "",
         "lastLoginAt": null
       },
       {
         "email": "s.adeyemi@crestview.sch.ng",
-        "passwordHash": "$2b$08$2fj1DME0XUEmAAvydDjxNOYawjvvwO.3/zTak6nIndFWHYzVoiCHC",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Mr. Samuel Adeyemi",
         "role": "teacher",
         "phone": "+234 802 555 0145",
@@ -799,90 +799,90 @@
         "isDemo": true,
         "_id": "829f8503d353a95bf5680ebf",
         "createdAt": "2026-12-03T19:58:17.141Z",
-        "updatedAt": "2026-12-03T19:58:17.141Z",
+        "updatedAt": "2026-12-03T21:00:32.044Z",
         "avatarUrl": "",
         "lastLoginAt": null
       },
       {
         "email": "amara.nwosu@student.crestview.sch.ng",
-        "passwordHash": "$2b$08$Wts5AljOtWBHE2iHFjTaM.yHXioSnwDNpFT66Nh1LO3X63uNkkKLm",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Amara Nwosu",
         "role": "student",
         "isActive": true,
         "isDemo": true,
         "_id": "558a141821f1d652328cd13b",
         "createdAt": "2026-12-03T19:58:17.351Z",
-        "updatedAt": "2026-12-03T19:58:17.351Z",
+        "updatedAt": "2026-12-03T21:00:32.044Z",
         "avatarUrl": "",
         "phone": "",
         "lastLoginAt": null
       },
       {
         "email": "tunde.balogun@student.crestview.sch.ng",
-        "passwordHash": "$2b$08$nu3/zIL2wtoUXocTgLLb9OH0uIfzzLs46in581.P8u36tLrRMjJ/m",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Tunde Balogun",
         "role": "student",
         "isActive": true,
         "isDemo": true,
         "_id": "cbb337c7823f59640b735ad1",
         "createdAt": "2026-12-03T19:58:17.506Z",
-        "updatedAt": "2026-12-03T19:58:17.506Z",
+        "updatedAt": "2026-12-03T21:00:32.044Z",
         "avatarUrl": "",
         "phone": "",
         "lastLoginAt": null
       },
       {
         "email": "zainab.bello@student.crestview.sch.ng",
-        "passwordHash": "$2b$08$ttAkQHiwQbbnD760VbNMA.RL4tG3ek2wBOZMXpKoD.uNc9i9fR0Ia",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Zainab Bello",
         "role": "student",
         "isActive": true,
         "isDemo": true,
         "_id": "c7999dfbeb46bb7d193c3e90",
         "createdAt": "2026-12-03T19:58:17.610Z",
-        "updatedAt": "2026-12-03T19:58:17.610Z",
+        "updatedAt": "2026-12-03T21:00:32.044Z",
         "avatarUrl": "",
         "phone": "",
         "lastLoginAt": null
       },
       {
         "email": "emeka.eze@student.crestview.sch.ng",
-        "passwordHash": "$2b$08$ou/unVJapc6LMM34O6BT6ucEBfufIpO4O3G8SEMMMBIRynbOTfEq2",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Emeka Eze",
         "role": "student",
         "isActive": true,
         "isDemo": true,
         "_id": "f52f65b88260693c9340a0fa",
         "createdAt": "2026-12-03T19:58:17.705Z",
-        "updatedAt": "2026-12-03T19:58:17.705Z",
+        "updatedAt": "2026-12-03T21:00:32.045Z",
         "avatarUrl": "",
         "phone": "",
         "lastLoginAt": null
       },
       {
         "email": "blessing.udoh@student.crestview.sch.ng",
-        "passwordHash": "$2b$08$eEQQjezwzyQDlEd0zOyLI.0LXbtyEVrHijd0jTak1uszu8Vt8UcE.",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Blessing Udoh",
         "role": "student",
         "isActive": true,
         "isDemo": true,
         "_id": "84a922d4c18486e897fefb45",
         "createdAt": "2026-12-03T19:58:17.781Z",
-        "updatedAt": "2026-12-03T19:58:17.781Z",
+        "updatedAt": "2026-12-03T21:00:32.045Z",
         "avatarUrl": "",
         "phone": "",
         "lastLoginAt": null
       },
       {
         "email": "ibrahim.danjuma@student.crestview.sch.ng",
-        "passwordHash": "$2b$08$7.hQyi1nznM2i9cpHPzFU.wVmLo5ueSq6WilkXTrJlqdBv73K1yjG",
+        "passwordHash": "$2b$10$jqrKXlpR3QQe8UT0QjXYTutD8CjDEIATH/mayL4PQwby/7p0YohHi",
         "fullName": "Ibrahim Danjuma",
         "role": "student",
         "isActive": true,
         "isDemo": true,
         "_id": "3b8a29e394e3ed580eda94c4",
         "createdAt": "2026-12-03T19:58:18.056Z",
-        "updatedAt": "2026-12-03T19:58:18.056Z",
+        "updatedAt": "2026-12-03T21:00:32.045Z",
         "avatarUrl": "",
         "phone": "",
         "lastLoginAt": null
@@ -2127,6 +2127,67 @@
         "updatedAt": "2026-12-03T19:58:18.106Z",
         "subjectId": null,
         "editHistory": []
+      },
+      {
+        "studentId": "8800f8a591d2af77e98407f5",
+        "classId": "eacb5dd1aa4c8303747791dc",
+        "date": "2026-12-03",
+        "subjectId": null,
+        "armId": null,
+        "sessionId": "265c04c4c8cc97d135520e0d",
+        "termId": "5001379db2dde4d6129c39f3",
+        "status": "present",
+        "remark": "",
+        "recordedBy": "52376b0c8acd9934093c4baa",
+        "editHistory": [
+          {
+            "previousStatus": "absent",
+            "newStatus": "present",
+            "editedBy": "Mr. Daniel Okafor",
+            "editedAt": "2026-12-03T21:02:38.016Z",
+            "reason": "Register update"
+          },
+          {
+            "previousStatus": "present",
+            "newStatus": "late",
+            "editedBy": "Mr. Daniel Okafor",
+            "editedAt": "2026-12-03T21:02:42.684Z",
+            "reason": "Register update"
+          },
+          {
+            "previousStatus": "late",
+            "newStatus": "absent",
+            "editedBy": "Mr. Daniel Okafor",
+            "editedAt": "2026-12-03T21:02:47.873Z",
+            "reason": "Register update"
+          },
+          {
+            "previousStatus": "absent",
+            "newStatus": "present",
+            "editedBy": "Mr. Daniel Okafor",
+            "editedAt": "2026-12-03T21:02:52.898Z",
+            "reason": "Register update"
+          }
+        ],
+        "updatedAt": "2026-12-03T21:02:52.898Z",
+        "_id": "67e26c3d11589781a9fec7ea",
+        "createdAt": "2026-12-03T21:02:30.382Z"
+      },
+      {
+        "studentId": "8800f8a591d2af77e98407f5",
+        "classId": "eacb5dd1aa4c8303747791dc",
+        "date": "2026-12-04",
+        "subjectId": null,
+        "armId": null,
+        "sessionId": "265c04c4c8cc97d135520e0d",
+        "termId": "5001379db2dde4d6129c39f3",
+        "status": "absent",
+        "remark": "",
+        "recordedBy": "52376b0c8acd9934093c4baa",
+        "editHistory": [],
+        "updatedAt": "2026-12-03T21:03:06.281Z",
+        "_id": "3179e8179dd876fed5aafa24",
+        "createdAt": "2026-12-03T21:03:06.281Z"
       }
     ],
     "results": [
@@ -4455,11 +4516,11 @@
         "randomizeQuestions": true,
         "randomizeOptions": true,
         "status": "published",
-        "resultsPublished": false,
+        "resultsPublished": true,
         "isDemo": true,
         "_id": "dae5b43118e03f9858a42b74",
         "createdAt": "2026-12-03T19:58:18.441Z",
-        "updatedAt": "2026-12-03T19:58:18.441Z"
+        "updatedAt": "2026-12-03T21:03:37.571Z"
       },
       {
         "title": "Computer Studies Weekly Test: Hardware & Software",
@@ -4709,7 +4770,7 @@
         "gradedBy": "52376b0c8acd9934093c4baa",
         "_id": "c498a4c3e65a96169c025e4a",
         "createdAt": "2026-12-03T19:58:18.502Z",
-        "updatedAt": "2026-12-03T19:58:18.502Z",
+        "updatedAt": "2026-12-03T21:03:54.797Z",
         "optionOrders": {},
         "flaggedQuestions": [],
         "activityLog": []
@@ -4726,10 +4787,10 @@
         "maxMarks": 5,
         "_id": "ce568f5e87630390d5df94eb",
         "createdAt": "2026-12-03T19:58:18.524Z",
-        "updatedAt": "2026-12-03T19:58:18.524Z",
+        "updatedAt": "2026-12-03T21:03:54.784Z",
         "responseText": "",
         "teacherComment": "",
-        "markedBy": null
+        "markedBy": "52376b0c8acd9934093c4baa"
       },
       {
         "attemptId": "c498a4c3e65a96169c025e4a",
@@ -4741,10 +4802,10 @@
         "maxMarks": 5,
         "_id": "f272a60af11dedcc284c1eb0",
         "createdAt": "2026-12-03T19:58:18.525Z",
-        "updatedAt": "2026-12-03T19:58:18.525Z",
+        "updatedAt": "2026-12-03T21:03:54.791Z",
         "responseText": "",
         "teacherComment": "",
-        "markedBy": null
+        "markedBy": "52376b0c8acd9934093c4baa"
       }
     ],
     "assignments": [
@@ -5190,6 +5251,156 @@
         "_id": "d03f4389a29b630fb93211cd",
         "createdAt": "2026-12-03T19:58:18.638Z",
         "updatedAt": "2026-12-03T19:58:18.638Z"
+      },
+      {
+        "userId": "84a922d4c18486e897fefb45",
+        "title": "Attendance Notice (2026-12-03)",
+        "message": "Your attendance for 2026-12-03 was recorded as absent.",
+        "type": "attendance",
+        "link": "/portal/student/attendance",
+        "isRead": false,
+        "_id": "7b452863e3a083a4ebdbc633",
+        "createdAt": "2026-12-03T21:02:30.388Z",
+        "updatedAt": "2026-12-03T21:02:30.388Z"
+      },
+      {
+        "userId": "84a922d4c18486e897fefb45",
+        "title": "Attendance Notice (2026-12-03)",
+        "message": "Your attendance for 2026-12-03 was recorded as late.",
+        "type": "attendance",
+        "link": "/portal/student/attendance",
+        "isRead": false,
+        "_id": "6492021aeb1deef14899591c",
+        "createdAt": "2026-12-03T21:02:42.690Z",
+        "updatedAt": "2026-12-03T21:02:42.690Z"
+      },
+      {
+        "userId": "84a922d4c18486e897fefb45",
+        "title": "Attendance Notice (2026-12-03)",
+        "message": "Your attendance for 2026-12-03 was recorded as absent.",
+        "type": "attendance",
+        "link": "/portal/student/attendance",
+        "isRead": false,
+        "_id": "3fce20149e0729863362c8fc",
+        "createdAt": "2026-12-03T21:02:47.880Z",
+        "updatedAt": "2026-12-03T21:02:47.880Z"
+      },
+      {
+        "userId": "84a922d4c18486e897fefb45",
+        "title": "Attendance Notice (2026-12-04)",
+        "message": "Your attendance for 2026-12-04 was recorded as absent.",
+        "type": "attendance",
+        "link": "/portal/student/attendance",
+        "isRead": false,
+        "_id": "7015bbf3770c11d29dda60d2",
+        "createdAt": "2026-12-03T21:03:06.288Z",
+        "updatedAt": "2026-12-03T21:03:06.288Z"
+      }
+    ],
+    "activitylogs": [
+      {
+        "userId": "52376b0c8acd9934093c4baa",
+        "userName": "Mr. Daniel Okafor",
+        "role": "teacher",
+        "action": "MARK_ATTENDANCE",
+        "resource": "Attendance",
+        "resourceId": "eacb5dd1aa4c8303747791dc",
+        "details": "Recorded 1 entries for 2026-12-03",
+        "ip": "127.0.0.1",
+        "_id": "30f53e65638d09777b773a36",
+        "createdAt": "2026-12-03T21:02:30.393Z",
+        "updatedAt": "2026-12-03T21:02:30.393Z"
+      },
+      {
+        "userId": "52376b0c8acd9934093c4baa",
+        "userName": "Mr. Daniel Okafor",
+        "role": "teacher",
+        "action": "MARK_ATTENDANCE",
+        "resource": "Attendance",
+        "resourceId": "eacb5dd1aa4c8303747791dc",
+        "details": "Recorded 1 entries for 2026-12-03",
+        "ip": "127.0.0.1",
+        "_id": "df99381e7101fe8783d20e54",
+        "createdAt": "2026-12-03T21:02:38.023Z",
+        "updatedAt": "2026-12-03T21:02:38.023Z"
+      },
+      {
+        "userId": "52376b0c8acd9934093c4baa",
+        "userName": "Mr. Daniel Okafor",
+        "role": "teacher",
+        "action": "MARK_ATTENDANCE",
+        "resource": "Attendance",
+        "resourceId": "eacb5dd1aa4c8303747791dc",
+        "details": "Recorded 1 entries for 2026-12-03",
+        "ip": "127.0.0.1",
+        "_id": "0edd2f0225c9bbb882365200",
+        "createdAt": "2026-12-03T21:02:42.699Z",
+        "updatedAt": "2026-12-03T21:02:42.699Z"
+      },
+      {
+        "userId": "52376b0c8acd9934093c4baa",
+        "userName": "Mr. Daniel Okafor",
+        "role": "teacher",
+        "action": "MARK_ATTENDANCE",
+        "resource": "Attendance",
+        "resourceId": "eacb5dd1aa4c8303747791dc",
+        "details": "Recorded 1 entries for 2026-12-03",
+        "ip": "127.0.0.1",
+        "_id": "a39d17d1f2853e150c1d8c4c",
+        "createdAt": "2026-12-03T21:02:47.885Z",
+        "updatedAt": "2026-12-03T21:02:47.885Z"
+      },
+      {
+        "userId": "52376b0c8acd9934093c4baa",
+        "userName": "Mr. Daniel Okafor",
+        "role": "teacher",
+        "action": "MARK_ATTENDANCE",
+        "resource": "Attendance",
+        "resourceId": "eacb5dd1aa4c8303747791dc",
+        "details": "Recorded 1 entries for 2026-12-03",
+        "ip": "127.0.0.1",
+        "_id": "acd79e750beb37c8f4c34091",
+        "createdAt": "2026-12-03T21:02:52.907Z",
+        "updatedAt": "2026-12-03T21:02:52.907Z"
+      },
+      {
+        "userId": "52376b0c8acd9934093c4baa",
+        "userName": "Mr. Daniel Okafor",
+        "role": "teacher",
+        "action": "MARK_ATTENDANCE",
+        "resource": "Attendance",
+        "resourceId": "eacb5dd1aa4c8303747791dc",
+        "details": "Recorded 1 entries for 2026-12-04",
+        "ip": "127.0.0.1",
+        "_id": "a44ee2af195da107db3c4885",
+        "createdAt": "2026-12-03T21:03:06.293Z",
+        "updatedAt": "2026-12-03T21:03:06.293Z"
+      },
+      {
+        "userId": "52376b0c8acd9934093c4baa",
+        "userName": "Mr. Daniel Okafor",
+        "role": "teacher",
+        "action": "UPDATE_EXAMINATION",
+        "resource": "Examination",
+        "resourceId": "dae5b43118e03f9858a42b74",
+        "details": "{\"resultsPublished\":true}",
+        "ip": "127.0.0.1",
+        "_id": "66cbd3f69f41b85248c3a2a8",
+        "createdAt": "2026-12-03T21:03:37.580Z",
+        "updatedAt": "2026-12-03T21:03:37.580Z"
+      },
+      {
+        "userId": "52376b0c8acd9934093c4baa",
+        "userName": "Mr. Daniel Okafor",
+        "role": "teacher",
+        "action": "GRADE_EXAM_ATTEMPT",
+        "resource": "ExaminationAttempt",
+        "resourceId": "c498a4c3e65a96169c025e4a",
+        "details": "Graded attempt: 10/10",
+        "ip": "127.0.0.1",
+        "_id": "31bb9cd00c59c6116b5dea2b",
+        "createdAt": "2026-12-03T21:03:54.801Z",
+        "updatedAt": "2026-12-03T21:03:54.801Z"
       }
     ]
   }
