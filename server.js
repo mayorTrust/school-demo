@@ -4,6 +4,7 @@ import http from 'http';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import { repairDemoParentAccount } from './server/scripts/repairDemoParent.js';
 import jwt from 'jsonwebtoken';
 import { Server as SocketIOServer } from 'socket.io';
 import { fileURLToPath } from 'url';
@@ -44,11 +45,20 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function startServer() {
-  await connectDB();
+const mongoConnected = await connectDB();
 
-  if (!env.IS_PROD) {
-    await ensureDemoDataSeeded();
+// Temporary one-time production repair
+if (process.env.REPAIR_DEMO_PARENT === 'true') {
+  if (!mongoConnected) {
+    throw new Error('MongoDB connection required for parent account repair.');
   }
+
+  await repairDemoParentAccount();
+}
+
+if (!env.IS_PROD) {
+  await ensureDemoDataSeeded();
+}
 
   const app = express();
   const server = http.createServer(app);
