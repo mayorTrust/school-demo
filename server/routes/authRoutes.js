@@ -2,12 +2,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
-import {
-  SchoolConfig,
-  Student,
-  Teacher,
-  User,
-} from '../models/index.js';
+import { Parent, SchoolConfig, Student, Teacher, User } from '../models/index.js';
 import {
   authenticate,
   clearSessionCookie,
@@ -38,6 +33,25 @@ async function buildUserSessionPayload(user) {
       .populate('assignedClasses', 'name level')
       .populate('assignedSubjects', 'name code department')
       .lean();
+  } else if (user.role === 'parent') {
+    const parentDoc = await Parent.findOne({ userId: user._id }).lean();
+
+    if (parentDoc) {
+      const childIds = parentDoc.children || [];
+
+      const hydratedChildren =
+        childIds.length > 0
+          ? await Student.find({ _id: { $in: childIds } })
+              .populate('classId', 'name level')
+              .populate('armId', 'name')
+              .populate('sessionId', 'name')
+              .populate('currentTermId', 'name nextResumptionDate')
+              .sort({ fullName: 1 })
+              .lean()
+          : [];
+
+      profile = { ...parentDoc, children: hydratedChildren };
+    }
   }
 
   return {
@@ -57,12 +71,14 @@ async function buildUserSessionPayload(user) {
 router.get('/bootstrap-status', async (_req, res) => {
   try {
     const config = await SchoolConfig.findOne({ key: 'default' }).lean();
+
     const realAdminCount = await User.countDocuments({
       role: 'admin',
       isDemo: false,
     });
 
     const envPasscodeConfigured = Boolean(env.ADMIN_BOOTSTRAP_PASSCODE);
+
     const adminClaimed = Boolean(
       config?.adminClaimed || realAdminCount > 0 || envPasscodeConfigured
     );
@@ -83,11 +99,13 @@ router.post('/bootstrap-admin', authLimiter, async (req, res) => {
 
     if (!fullName || !email || !password || String(password).length < 8) {
       return res.status(400).json({
-        error: 'Full name, valid email, and a password of at least 8 characters are required.',
+        error:
+          'Full name, valid email, and a password of at least 8 characters are required.',
       });
     }
 
     const config = await SchoolConfig.findOne({ key: 'default' }).lean();
+
     const realAdminCount = await User.countDocuments({
       role: 'admin',
       isDemo: false,
@@ -186,6 +204,16 @@ router.post('/login', authLimiter, async (req, res) => {
       }
     }
 
+    if (!user) {
+      const par = await Parent.findOne({
+        parentId: loginKey.toUpperCase(),
+      }).lean();
+
+      if (par) {
+        user = await User.findById(par.userId).lean();
+      }
+    }
+
     let authenticated = false;
 
     if (user && user.isActive) {
@@ -257,7 +285,7 @@ router.post('/demo-login', authLimiter, async (req, res) => {
 
     const { role } = req.body;
 
-    if (!['student', 'teacher', 'admin'].includes(role)) {
+    if (!['student', 'teacher', 'parent', 'admin'].includes(role)) {
       return res.status(400).json({
         error: 'Invalid demo role requested.',
       });
@@ -380,6 +408,29 @@ router.put(
         await Teacher.findByIdAndUpdate(
           req.teacherProfile._id,
           { $set: tchUpdates }
+        );
+      } else if (req.user.role === 'parent' && req.parentProfile) {
+        const parUpdates = {};
+
+        if (updates.fullName) {
+          parUpdates.fullName = updates.fullName;
+        }
+
+        if (phone !== undefined) {
+          parUpdates.phone = updates.phone;
+        }
+
+        if (updates.avatarUrl) {
+          parUpdates.avatarUrl = updates.avatarUrl;
+        }
+
+        if (address !== undefined) {
+          parUpdates.address = String(address).trim();
+        }
+
+        await Parent.findByIdAndUpdate(
+          req.parentProfile._id,
+          { $set: parUpdates }
         );
       }
 

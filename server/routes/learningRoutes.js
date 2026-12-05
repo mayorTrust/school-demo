@@ -7,7 +7,7 @@ import {
   Student,
   Term,
 } from '../models/index.js';
-import { authenticate, authorize, canTeacherAccess } from '../middleware/auth.js';
+import { authenticate, authorize, canTeacherAccess, resolveParentStudentId } from '../middleware/auth.js';
 import { finalizeUploadedFile, uploadMiddleware } from '../services/uploadService.js';
 import { notifyUsers } from '../services/notificationService.js';
 
@@ -18,9 +18,18 @@ export const materialRouter = express.Router();
 assignmentRouter.get('/', authenticate, async (req, res) => {
   try {
     const query = {};
+    let parentChildId = null;
     if (req.user.role === 'student') {
       if (!req.studentProfile) return res.status(404).json({ error: 'Student profile not found' });
       query.classId = req.studentProfile.classId;
+    } else if (req.user.role === 'parent') {
+      const resolved = resolveParentStudentId(req.parentProfile, req.query.studentId);
+      if (resolved.error) return res.status(resolved.errorStatus).json({ error: resolved.error });
+      if (!resolved.studentId) return res.json([]);
+      const ward = await Student.findById(resolved.studentId).lean();
+      if (!ward) return res.status(404).json({ error: 'Linked student not found' });
+      parentChildId = ward._id;
+      query.classId = ward.classId;
     } else if (req.user.role === 'teacher') {
       const allowedClasses = (req.teacherProfile?.assignedClasses || []).map(String);
       if (req.query.classId && !allowedClasses.includes(String(req.query.classId))) {
@@ -39,8 +48,9 @@ assignmentRouter.get('/', authenticate, async (req, res) => {
       .sort({ dueDate: 1 })
       .lean();
 
-    if (req.user.role === 'student' && req.studentProfile) {
-      const subs = await AssignmentSubmission.find({ studentId: req.studentProfile._id }).lean();
+    if ((req.user.role === 'student' && req.studentProfile) || parentChildId) {
+      const stuId = parentChildId || req.studentProfile._id;
+      const subs = await AssignmentSubmission.find({ studentId: stuId }).lean();
       const subMap = new Map(subs.map((s) => [String(s.assignmentId), s]));
       return res.json(
         assignments.map((a) => ({
@@ -214,6 +224,13 @@ materialRouter.get('/', authenticate, async (req, res) => {
     const query = {};
     if (req.user.role === 'student' && req.studentProfile) {
       query.classId = req.studentProfile.classId;
+    } else if (req.user.role === 'parent') {
+      const resolved = resolveParentStudentId(req.parentProfile, req.query.studentId);
+      if (resolved.error) return res.status(resolved.errorStatus).json({ error: resolved.error });
+      if (!resolved.studentId) return res.json([]);
+      const ward = await Student.findById(resolved.studentId).lean();
+      if (!ward) return res.status(404).json({ error: 'Linked student not found' });
+      query.classId = ward.classId;
     } else if (req.user.role === 'teacher') {
       const allowedClasses = (req.teacherProfile?.assignedClasses || []).map(String);
       if (req.query.classId && !allowedClasses.includes(String(req.query.classId))) {

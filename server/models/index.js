@@ -9,7 +9,7 @@ const UserSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     passwordHash: { type: String, required: true },
     fullName: { type: String, required: true, trim: true },
-    role: { type: String, enum: ['student', 'teacher', 'admin'], required: true, index: true },
+    role: { type: String, enum: ['student', 'teacher', 'parent', 'admin'], required: true, index: true },
     isActive: { type: Boolean, default: true },
     avatarUrl: { type: String, default: '' },
     phone: { type: String, default: '' },
@@ -53,6 +53,24 @@ const TeacherSchema = new Schema(
     assignedClasses: [{ type: ObjectId, ref: 'Class' }],
     assignedSubjects: [{ type: ObjectId, ref: 'Subject' }],
     phone: { type: String, default: '' },
+    avatarUrl: { type: String, default: '' },
+    isActive: { type: Boolean, default: true },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true }
+);
+
+const ParentSchema = new Schema(
+  {
+    userId: { type: ObjectId, ref: 'User', required: true, index: true },
+    parentId: { type: String, required: true, unique: true, index: true },
+    fullName: { type: String, required: true, trim: true },
+    email: { type: String, required: true, lowercase: true, trim: true },
+    phone: { type: String, default: '' },
+    address: { type: String, default: '' },
+    relationship: { type: String, default: 'Mother / Guardian' },
+    occupation: { type: String, default: '' },
+    children: [{ type: ObjectId, ref: 'Student' }],
     avatarUrl: { type: String, default: '' },
     isActive: { type: Boolean, default: true },
     isDemo: { type: Boolean, default: false },
@@ -346,7 +364,7 @@ const AnnouncementSchema = new Schema(
     title: { type: String, required: true },
     content: { type: String, required: true },
     category: { type: String, enum: ['academic', 'event', 'admissions', 'general', 'holiday'], default: 'general' },
-    targetRole: { type: String, enum: ['all', 'student', 'teacher', 'admin'], default: 'all' },
+    targetRole: { type: String, enum: ['all', 'student', 'teacher', 'parent', 'admin'], default: 'all' },
     targetClassId: { type: ObjectId, ref: 'Class', default: null },
     eventDate: { type: String, default: '' },
     location: { type: String, default: '' },
@@ -470,6 +488,7 @@ const ContactInquirySchema = new Schema(
 export const User = getModel('User', UserSchema);
 export const Student = getModel('Student', StudentSchema);
 export const Teacher = getModel('Teacher', TeacherSchema);
+export const Parent = getModel('Parent', ParentSchema);
 export const ClassModel = getModel('Class', ClassSchema);
 export const ClassArm = getModel('ClassArm', ClassArmSchema);
 export const Subject = getModel('Subject', SubjectSchema);

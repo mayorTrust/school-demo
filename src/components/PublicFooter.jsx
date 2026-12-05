@@ -34,6 +34,7 @@ export default function PublicFooter() {
             <h3 className="text-sm font-semibold text-white mb-4">Online Portal</h3>
             <ul className="space-y-2.5 text-sm">
               <li><Link to="/portal/login" className="hover:text-white transition-colors">Student Portal</Link></li>
+              <li><Link to="/portal/login" className="hover:text-white transition-colors">Parent Portal</Link></li>
               <li><Link to="/portal/login" className="hover:text-white transition-colors">Teacher Workspace</Link></li>
               <li><Link to="/portal/login" className="hover:text-white transition-colors">School Administration</Link></li>
               <li><Link to="/news" className="hover:text-white transition-colors">News &amp; Events</Link></li>

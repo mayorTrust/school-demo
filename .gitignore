@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Local persistent database
+server/data/school_db.json
+server/data/school_db.backup.json

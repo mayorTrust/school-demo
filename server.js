@@ -18,6 +18,7 @@ import publicRoutes from './server/routes/publicRoutes.js';
 import authRoutes from './server/routes/authRoutes.js';
 import studentRoutes from './server/routes/studentRoutes.js';
 import teacherRoutes from './server/routes/teacherRoutes.js';
+import parentRoutes from './server/routes/parentRoutes.js';
 import attendanceRoutes from './server/routes/attendanceRoutes.js';
 import adminRoutes from './server/routes/adminRoutes.js';
 import {
@@ -125,6 +126,7 @@ app.use(
   app.use('/api/auth', authRoutes);
   app.use('/api/students', studentRoutes);
   app.use('/api/teachers', teacherRoutes);
+  app.use('/api/parents', parentRoutes);
   app.use('/api/classes', classRouter);
   app.use('/api/subjects', subjectRouter);
   app.use('/api/attendance', attendanceRoutes);
