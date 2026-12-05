@@ -1,3 +1,7 @@
+import dns from 'node:dns';
+
+dns.setServers(['8.8.8.8', '8.8.4.4']);
+
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
@@ -31,7 +35,7 @@ import {
 import { computeGrade, DEFAULT_GRADING_SCALE, generateClassReportCards } from '../services/gradingService.js';
 
 function randomNonLoginHash() {
-  return bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 8);
+  return bcrypt.hashSync('Crestview@2026', 10);
 }
 
 async function ensureDemoParentAndSiblingSeeded() {
@@ -275,7 +279,7 @@ export async function ensureDemoDataSeeded() {
         email: env.SCHOOL_DEFAULTS.email,
         phone: env.SCHOOL_DEFAULTS.phone,
         address: env.SCHOOL_DEFAULTS.address,
-        principalName: 'Mrs. Folasade Adebayo',
+        principalName: 'Mr. Justice Chukwuonye',
         principalTitle: 'Principal',
         principalMessage:
           'At Crestview Academy, we raise young Nigerians who are academically strong, well-disciplined and ready to lead. With dedicated teachers, a safe learning environment and our online portal, parents can follow their child\'s progress every term while we prepare students for the BECE, WAEC and NECO examinations with confidence.',

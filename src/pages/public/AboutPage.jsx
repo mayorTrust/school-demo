@@ -9,7 +9,7 @@ export default function AboutPage() {
 
   const leadership = [
     {
-      name: config.principalName || 'Mrs. Folasade Adebayo',
+      name: config.principalName || 'Mr. Justice Chukwuonye',
       role: config.principalTitle || 'Principal',
       bio: 'Over 20 years of experience in teaching and leading secondary schools, with a strong focus on discipline and examination success.',
     },

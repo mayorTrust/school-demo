@@ -79,7 +79,7 @@ function RoleRoute({ allowedRoles, children }) {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/school-demo">
       <SchoolProvider>
         <AuthProvider>
           <Routes>
