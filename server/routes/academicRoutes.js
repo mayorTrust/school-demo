@@ -5,11 +5,12 @@ import {
   ClassArm,
   ClassModel,
   Notification,
+  Student,
   Subject,
   Term,
   Timetable,
 } from '../models/index.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authenticate, authorize, resolveParentStudentId } from '../middleware/auth.js';
 import { notifyUsers } from '../services/notificationService.js';
 import { logAudit } from '../services/auditService.js';
 
@@ -120,7 +121,18 @@ export const subjectRouter = express.Router();
 subjectRouter.get('/', authenticate, async (req, res) => {
   try {
     const query = {};
-    if (req.query.classId) query.classes = req.query.classId;
+    if (req.user.role === 'parent') {
+      const resolved = resolveParentStudentId(req.parentProfile, req.query.studentId);
+      if (resolved.error) return res.status(resolved.errorStatus).json({ error: resolved.error });
+      if (resolved.studentId) {
+        const ward = await Student.findById(resolved.studentId).lean();
+        if (ward?.classId) query.classes = ward.classId;
+      } else {
+        return res.json([]);
+      }
+    } else if (req.query.classId) {
+      query.classes = req.query.classId;
+    }
     const subjects = await Subject.find(query).populate('classes', 'name level').sort({ name: 1 }).lean();
     res.json(subjects);
   } catch (err) {
@@ -171,6 +183,13 @@ timetableRouter.get('/', authenticate, async (req, res) => {
     const query = {};
     if (req.user.role === 'student' && req.studentProfile) {
       query.classId = req.studentProfile.classId;
+    } else if (req.user.role === 'parent') {
+      const resolved = resolveParentStudentId(req.parentProfile, req.query.studentId);
+      if (resolved.error) return res.status(resolved.errorStatus).json({ error: resolved.error });
+      if (!resolved.studentId) return res.json([]);
+      const ward = await Student.findById(resolved.studentId).lean();
+      if (!ward?.classId) return res.json([]);
+      query.classId = ward.classId;
     } else if (req.user.role === 'teacher' && req.teacherProfile && !req.query.classId) {
       query.teacherId = req.teacherProfile._id;
     } else if (req.query.classId) {
@@ -231,11 +250,21 @@ export const announcementRouter = express.Router();
 announcementRouter.get('/', authenticate, async (req, res) => {
   try {
     const all = await Announcement.find().sort({ isPinned: -1, createdAt: -1 }).lean();
+    let parentWardClassIds = null;
+    if (req.user.role === 'parent' && req.parentProfile) {
+      const wards = await Student.find({ _id: { $in: req.parentProfile.children || [] } })
+        .select('classId')
+        .lean();
+      parentWardClassIds = new Set(wards.map((w) => String(w.classId)));
+    }
     const filtered = all.filter((item) => {
       if (req.user.role === 'admin') return true;
       if (item.targetRole !== 'all' && item.targetRole !== req.user.role) return false;
       if (req.user.role === 'student' && item.targetClassId && req.studentProfile) {
         return String(item.targetClassId) === String(req.studentProfile.classId);
+      }
+      if (req.user.role === 'parent' && item.targetClassId && parentWardClassIds) {
+        return parentWardClassIds.has(String(item.targetClassId));
       }
       return true;
     });
@@ -263,13 +292,16 @@ announcementRouter.post('/', authenticate, authorize('admin', 'teacher'), async 
       isPinned: Boolean(isPinned),
     });
 
-    await notifyUsers({
-      role: targetRole === 'all' ? 'student' : targetRole,
-      title: `Announcement: ${created.title}`,
-      message: created.content.slice(0, 140),
-      type: 'announcement',
-      link: '/portal/announcements',
-    });
+    const targetRoles = targetRole === 'all' ? ['student', 'teacher', 'parent'] : [targetRole];
+    for (const r of targetRoles) {
+      await notifyUsers({
+        role: r,
+        title: `Announcement: ${created.title}`,
+        message: created.content.slice(0, 140),
+        type: 'announcement',
+        link: '/portal/announcements',
+      });
+    }
 
     res.status(201).json(created);
   } catch (err) {

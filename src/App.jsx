@@ -32,11 +32,18 @@ import TeacherAssignments from './pages/teacher/TeacherAssignments.jsx';
 
 import AdminDashboard from './pages/admin/AdminDashboard.jsx';
 import AdminStudents from './pages/admin/AdminStudents.jsx';
+import AdminParents from './pages/admin/AdminParents.jsx';
 import AdminTeachers from './pages/admin/AdminTeachers.jsx';
 import AdminAcademics from './pages/admin/AdminAcademics.jsx';
 import AdminResultsAndReports from './pages/admin/AdminResultsAndReports.jsx';
 import AdminAdmissions from './pages/admin/AdminAdmissions.jsx';
 import AdminSettings from './pages/admin/AdminSettings.jsx';
+
+import ParentDashboard from './pages/parent/ParentDashboard.jsx';
+import ParentAttendance from './pages/parent/ParentAttendance.jsx';
+import ParentResults from './pages/parent/ParentResults.jsx';
+import ParentReportCards from './pages/parent/ParentReportCards.jsx';
+import ParentAcademics from './pages/parent/ParentAcademics.jsx';
 
 import AnnouncementsPage from './pages/shared/AnnouncementsPage.jsx';
 
@@ -57,7 +64,13 @@ function RoleRoute({ allowedRoles, children }) {
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     const home =
-      user.role === 'admin' ? '/portal/admin' : user.role === 'teacher' ? '/portal/teacher' : '/portal/student';
+      user.role === 'admin'
+        ? '/portal/admin'
+        : user.role === 'teacher'
+        ? '/portal/teacher'
+        : user.role === 'parent'
+        ? '/portal/parent'
+        : '/portal/student';
     return <Navigate to={home} replace />;
   }
 
@@ -94,7 +107,7 @@ export default function App() {
             <Route
               path="/portal/student/profile"
               element={
-                <RoleRoute allowedRoles={['student', 'teacher', 'admin']}>
+                <RoleRoute allowedRoles={['student', 'teacher', 'parent', 'admin']}>
                   <StudentProfile />
                 </RoleRoute>
               }
@@ -232,6 +245,14 @@ export default function App() {
               }
             />
             <Route
+              path="/portal/admin/parents"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <AdminParents />
+                </RoleRoute>
+              }
+            />
+            <Route
               path="/portal/admin/teachers"
               element={
                 <RoleRoute allowedRoles={['admin']}>
@@ -272,11 +293,53 @@ export default function App() {
               }
             />
 
+            {/* Parent Portal */}
+            <Route
+              path="/portal/parent"
+              element={
+                <RoleRoute allowedRoles={['parent']}>
+                  <ParentDashboard />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/parent/attendance"
+              element={
+                <RoleRoute allowedRoles={['parent']}>
+                  <ParentAttendance />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/parent/results"
+              element={
+                <RoleRoute allowedRoles={['parent']}>
+                  <ParentResults />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/parent/report-cards"
+              element={
+                <RoleRoute allowedRoles={['parent']}>
+                  <ParentReportCards />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/parent/academics"
+              element={
+                <RoleRoute allowedRoles={['parent']}>
+                  <ParentAcademics />
+                </RoleRoute>
+              }
+            />
+
             {/* Shared Portal Announcements */}
             <Route
               path="/portal/announcements"
               element={
-                <RoleRoute allowedRoles={['student', 'teacher', 'admin']}>
+                <RoleRoute allowedRoles={['student', 'teacher', 'parent', 'admin']}>
                   <AnnouncementsPage />
                 </RoleRoute>
               }

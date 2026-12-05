@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { Student, Teacher, User } from '../models/index.js';
+import { Parent, Student, Teacher, User } from '../models/index.js';
 
 export function signToken(user) {
   return jwt.sign(
@@ -54,6 +54,8 @@ export async function authenticate(req, res, next) {
       req.studentProfile = await Student.findOne({ userId: user._id }).lean();
     } else if (user.role === 'teacher') {
       req.teacherProfile = await Teacher.findOne({ userId: user._id }).lean();
+    } else if (user.role === 'parent') {
+      req.parentProfile = await Parent.findOne({ userId: user._id }).lean();
     }
     next();
   } catch {
@@ -77,6 +79,29 @@ export function canTeacherAccess(teacherProfile, { classId = null, subjectId = n
   if (classId && !classes.includes(String(classId))) return false;
   if (subjectId && !subjects.includes(String(subjectId))) return false;
   return true;
+}
+
+export function canParentAccessStudent(parentProfile, studentId) {
+  if (!parentProfile || !studentId) return false;
+  const children = (parentProfile.children || []).map(String);
+  return children.includes(String(studentId));
+}
+
+export function resolveParentStudentId(parentProfile, requestedStudentId) {
+  const children = (parentProfile?.children || []).map(String);
+  if (!parentProfile) {
+    return { errorStatus: 404, error: 'Parent profile not found' };
+  }
+  if (requestedStudentId) {
+    if (!children.includes(String(requestedStudentId))) {
+      return { errorStatus: 403, error: 'Access denied: student is not linked to your parent account' };
+    }
+    return { studentId: String(requestedStudentId) };
+  }
+  if (children.length === 0) {
+    return { studentId: null };
+  }
+  return { studentId: children[0] };
 }
 
 export function setSessionCookie(res, token) {

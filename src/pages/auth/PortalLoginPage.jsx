@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen, GraduationCap, ShieldCheck } from 'lucide-react';
+import { BookOpen, GraduationCap, ShieldCheck, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSchool } from '../../context/SchoolContext.jsx';
 import { SchoolCrest } from '../../components/BrandMark.jsx';
@@ -27,6 +27,7 @@ export default function PortalLoginPage() {
     if (user) {
       if (user.role === 'admin') navigate('/portal/admin', { replace: true });
       else if (user.role === 'teacher') navigate('/portal/teacher', { replace: true });
+      else if (user.role === 'parent') navigate('/portal/parent', { replace: true });
       else navigate('/portal/student', { replace: true });
     }
   }, [user, navigate]);
@@ -43,6 +44,7 @@ export default function PortalLoginPage() {
   const redirectByRole = (role) => {
     if (role === 'admin') navigate('/portal/admin');
     else if (role === 'teacher') navigate('/portal/teacher');
+    else if (role === 'parent') navigate('/portal/parent');
     else navigate('/portal/student');
   };
 
@@ -97,7 +99,7 @@ export default function PortalLoginPage() {
           </Link>
           <h1 className="font-serif text-2xl font-bold text-slate-900 mt-4">Portal Sign In</h1>
           <p className="text-sm text-slate-600 mt-1">
-            Sign in to the Student Portal, Teachers’ Workspace, or School Administration.
+            Sign in to the Student Portal, Parent Portal, Teachers’ Workspace, or School Administration.
           </p>
         </div>
 
@@ -164,14 +166,14 @@ export default function PortalLoginPage() {
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email Address or Student / Staff ID
+                  Email Address or Student / Parent / Staff ID
                 </label>
                 <input
                   type="text"
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="e.g. CRV-2026-0142 or your school email"
+                  placeholder="e.g. CRV-2026-0142, PAR-2026-001, or school email"
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0A5C36]"
                 />
               </div>
@@ -227,6 +229,19 @@ export default function PortalLoginPage() {
                   <span className="flex items-center gap-2.5 text-sm font-medium text-slate-900">
                     <GraduationCap className="w-4 h-4 text-[#0A5C36]" />
                     Student Portal Demo (Amara Nwosu · SSS 2 A)
+                  </span>
+                  <span className="text-xs font-semibold text-[#0B7A4B]">Enter &rarr;</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleDemo('parent')}
+                  className="flex items-center justify-between px-3.5 py-2.5 text-left border border-slate-200 rounded-md hover:bg-[#F3F8F4] transition-colors"
+                >
+                  <span className="flex items-center gap-2.5 text-sm font-medium text-slate-900">
+                    <Users className="w-4 h-4 text-[#0A5C36]" />
+                    Parent Portal Demo (Mrs. Ngozi Nwosu)
                   </span>
                   <span className="text-xs font-semibold text-[#0B7A4B]">Enter &rarr;</span>
                 </button>

@@ -67,7 +67,7 @@ export default function StudentProfile() {
             <div>
               <h2 className="font-serif text-xl font-bold text-slate-900">{user?.fullName}</h2>
               <p className="text-xs font-mono text-slate-500 mt-0.5">
-                {profile?.studentId || profile?.staffId || user?.role?.toUpperCase()}
+                {profile?.studentId || profile?.staffId || profile?.parentId || user?.role?.toUpperCase()}
               </p>
               <p className="text-xs text-slate-600 mt-0.5">{user?.email}</p>
             </div>
@@ -101,6 +101,35 @@ export default function StudentProfile() {
               </div>
             </dl>
           )}
+          {user?.role === 'parent' && profile && (
+            <dl className="pt-4 border-t border-slate-200 grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <dt className="text-xs text-slate-500">Relationship</dt>
+                <dd className="font-semibold text-slate-900 mt-0.5">{profile.relationship || 'Parent / Guardian'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">Phone</dt>
+                <dd className="font-mono text-slate-900 mt-0.5">{profile.phone || user?.phone || '—'}</dd>
+              </div>
+              <div className="col-span-2">
+                <dt className="text-xs text-slate-500">Linked Ward(s)</dt>
+                <dd className="text-slate-900 mt-1 space-y-1">
+                  {(profile.children || []).length === 0 ? (
+                    <span className="text-slate-500">No wards linked yet</span>
+                  ) : (
+                    (profile.children || []).map((child) => (
+                      <div key={child._id} className="text-xs font-medium">
+                        {child.fullName}{' '}
+                        <span className="font-mono text-slate-500">
+                          ({child.studentId} · {child.classId?.name || ''} {child.armId?.name || ''})
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </dd>
+              </div>
+            </dl>
+          )}
         </div>
 
         <div className="lg:col-span-7 space-y-6">
@@ -130,7 +159,7 @@ export default function StudentProfile() {
               </div>
             </div>
 
-            {user?.role === 'student' && (
+            {(user?.role === 'student' || user?.role === 'parent') && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Home Address</label>
                 <input

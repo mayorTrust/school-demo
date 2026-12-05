@@ -1,12 +1,19 @@
 import express from 'express';
 import {
   AcademicSession,
+  Parent,
   ReportCard,
   Result,
   Student,
+  Subject,
   Term,
 } from '../models/index.js';
-import { authenticate, authorize, canTeacherAccess } from '../middleware/auth.js';
+import {
+  authenticate,
+  authorize,
+  canTeacherAccess,
+  resolveParentStudentId,
+} from '../middleware/auth.js';
 import { computeGrade, generateClassReportCards, getSchoolConfigDoc } from '../services/gradingService.js';
 import { notifyUsers } from '../services/notificationService.js';
 import { logAudit } from '../services/auditService.js';
@@ -14,7 +21,7 @@ import { logAudit } from '../services/auditService.js';
 export const resultRouter = express.Router();
 export const reportCardRouter = express.Router();
 
-// Get results (Students: only own published results; Teacher/Admin: filtered)
+// Get results (Students: own published; Parents: linked child's published; Teacher: class student full breakdown or assigned subjects; Admin: filtered)
 resultRouter.get('/', authenticate, async (req, res) => {
   try {
     const query = {};
@@ -22,19 +29,41 @@ resultRouter.get('/', authenticate, async (req, res) => {
       if (!req.studentProfile) return res.status(404).json({ error: 'Student profile not found' });
       query.studentId = req.studentProfile._id;
       query.isPublished = true;
+    } else if (req.user.role === 'parent') {
+      const childrenIds = (req.parentProfile?.children || []).map(String);
+      if (req.query.studentId) {
+        const resolved = resolveParentStudentId(req.parentProfile, req.query.studentId);
+        if (resolved.error) return res.status(resolved.errorStatus).json({ error: resolved.error });
+        query.studentId = resolved.studentId;
+      } else {
+        query.studentId = { $in: childrenIds };
+      }
+      query.isPublished = true;
     } else if (req.user.role === 'teacher') {
       const allowedClasses = (req.teacherProfile?.assignedClasses || []).map(String);
       const allowedSubjects = (req.teacherProfile?.assignedSubjects || []).map(String);
-      if (req.query.classId && !allowedClasses.includes(String(req.query.classId))) {
-        return res.status(403).json({ error: 'Not assigned to this class' });
+
+      if (req.query.studentId) {
+        const targetStudent = await Student.findById(req.query.studentId).lean();
+        if (!targetStudent) return res.status(404).json({ error: 'Student not found' });
+        if (!allowedClasses.includes(String(targetStudent.classId))) {
+          return res.status(403).json({ error: 'Student is not in your assigned classes' });
+        }
+        query.studentId = targetStudent._id;
+        if (req.query.classId) query.classId = req.query.classId;
+        if (req.query.subjectId) query.subjectId = req.query.subjectId;
+      } else {
+        if (req.query.classId && !allowedClasses.includes(String(req.query.classId))) {
+          return res.status(403).json({ error: 'Not assigned to this class' });
+        }
+        if (req.query.subjectId && !allowedSubjects.includes(String(req.query.subjectId))) {
+          return res.status(403).json({ error: 'Not assigned to this subject' });
+        }
+        if (req.query.classId) query.classId = req.query.classId;
+        else query.classId = { $in: allowedClasses };
+        if (req.query.subjectId) query.subjectId = req.query.subjectId;
+        else query.subjectId = { $in: allowedSubjects };
       }
-      if (req.query.subjectId && !allowedSubjects.includes(String(req.query.subjectId))) {
-        return res.status(403).json({ error: 'Not assigned to this subject' });
-      }
-      if (req.query.classId) query.classId = req.query.classId;
-      else query.classId = { $in: allowedClasses };
-      if (req.query.subjectId) query.subjectId = req.query.subjectId;
-      else query.subjectId = { $in: allowedSubjects };
     } else {
       if (req.query.classId) query.classId = req.query.classId;
       if (req.query.subjectId) query.subjectId = req.query.subjectId;
@@ -46,13 +75,91 @@ resultRouter.get('/', authenticate, async (req, res) => {
 
     const results = await Result.find(query)
       .populate('studentId', 'fullName studentId')
-      .populate('subjectId', 'name code')
+      .populate('subjectId', 'name code department')
       .populate('classId', 'name')
       .populate('sessionId', 'name')
       .populate('termId', 'name')
       .lean();
 
     res.json(results);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Class-wide per-student multi-subject summary for teachers & admins
+resultRouter.get('/student-summaries', authenticate, authorize('teacher', 'admin'), async (req, res) => {
+  try {
+    const { classId } = req.query;
+    if (!classId) return res.status(400).json({ error: 'classId is required' });
+
+    if (req.user.role === 'teacher' && !canTeacherAccess(req.teacherProfile, { classId })) {
+      return res.status(403).json({ error: 'Not assigned to this class' });
+    }
+
+    const currentSession = req.query.sessionId
+      ? { _id: req.query.sessionId }
+      : await AcademicSession.findOne({ isCurrent: true }).lean();
+    const currentTerm = req.query.termId
+      ? { _id: req.query.termId }
+      : await Term.findOne({ isCurrent: true }).lean();
+
+    const resultQuery = { classId };
+    const cardQuery = { classId };
+    if (currentSession?._id) {
+      resultQuery.sessionId = currentSession._id;
+      cardQuery.sessionId = currentSession._id;
+    }
+    if (currentTerm?._id) {
+      resultQuery.termId = currentTerm._id;
+      cardQuery.termId = currentTerm._id;
+    }
+
+    const [students, classSubjects, results, reportCards] = await Promise.all([
+      Student.find({ classId, status: 'active' })
+        .populate('classId', 'name')
+        .populate('armId', 'name')
+        .sort({ fullName: 1 })
+        .lean(),
+      Subject.find({ classes: classId }).sort({ name: 1 }).lean(),
+      Result.find(resultQuery)
+        .populate('subjectId', 'name code department')
+        .populate('sessionId', 'name')
+        .populate('termId', 'name')
+        .lean(),
+      ReportCard.find(cardQuery).lean(),
+    ]);
+
+    const cardMap = new Map(reportCards.map((rc) => [String(rc.studentId), rc]));
+    const summaries = students.map((stu) => {
+      const stuResults = results
+        .filter((r) => String(r.studentId) === String(stu._id))
+        .sort((a, b) => (a.subjectId?.name || '').localeCompare(b.subjectId?.name || ''));
+      const totalObtained = stuResults.reduce((s, r) => s + Number(r.totalScore || 0), 0);
+      const totalPossible = stuResults.length * 100;
+      const averageScore =
+        stuResults.length > 0 ? Math.round((totalObtained / stuResults.length) * 10) / 10 : 0;
+      const publishedCount = stuResults.filter((r) => r.isPublished).length;
+      const rc = cardMap.get(String(stu._id)) || null;
+
+      return {
+        student: stu,
+        subjectsGraded: stuResults.length,
+        expectedSubjects: classSubjects.length,
+        publishedSubjects: publishedCount,
+        totalObtained,
+        totalPossible,
+        averageScore,
+        reportCardStatus: rc ? (rc.isPublished ? 'published' : 'draft') : 'none',
+        classPosition: rc?.classPosition || null,
+        results: stuResults,
+      };
+    });
+
+    res.json({
+      classSubjectsCount: classSubjects.length,
+      summaries,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -162,6 +269,16 @@ reportCardRouter.get('/', authenticate, async (req, res) => {
       if (!req.studentProfile) return res.status(404).json({ error: 'Student profile not found' });
       query.studentId = req.studentProfile._id;
       query.isPublished = true;
+    } else if (req.user.role === 'parent') {
+      const childrenIds = (req.parentProfile?.children || []).map(String);
+      if (req.query.studentId) {
+        const resolved = resolveParentStudentId(req.parentProfile, req.query.studentId);
+        if (resolved.error) return res.status(resolved.errorStatus).json({ error: resolved.error });
+        query.studentId = resolved.studentId;
+      } else {
+        query.studentId = { $in: childrenIds };
+      }
+      query.isPublished = true;
     } else {
       if (req.query.classId) query.classId = req.query.classId;
       if (req.query.studentId) query.studentId = req.query.studentId;
@@ -230,6 +347,17 @@ reportCardRouter.post('/generate', authenticate, authorize('admin', 'teacher'), 
         type: 'report_card',
         link: '/portal/student/report-cards',
       });
+      const studentIds = students.map((s) => s._id);
+      const linkedParents = await Parent.find({ children: { $in: studentIds }, isActive: true }).lean();
+      if (linkedParents.length > 0) {
+        await notifyUsers({
+          userIds: linkedParents.map((p) => p.userId),
+          title: 'Ward Report Card Published',
+          message: 'An official term report card for your child is now available in the Parent Portal.',
+          type: 'report_card',
+          link: '/portal/parent/report-cards',
+        });
+      }
     }
 
     await logAudit({

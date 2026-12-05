@@ -14,6 +14,8 @@ export default function PublicNavbar() {
       ? '/portal/admin'
       : user.role === 'teacher'
       ? '/portal/teacher'
+      : user.role === 'parent'
+      ? '/portal/parent'
       : '/portal/student'
     : '/portal/login';
 

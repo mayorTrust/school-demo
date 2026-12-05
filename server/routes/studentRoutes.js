@@ -17,7 +17,7 @@ import {
   Term,
   User,
 } from '../models/index.js';
-import { authenticate, authorize, canTeacherAccess } from '../middleware/auth.js';
+import { authenticate, authorize, canParentAccessStudent, canTeacherAccess } from '../middleware/auth.js';
 import { calculateAttendanceSummary } from '../services/gradingService.js';
 import { logAudit } from '../services/auditService.js';
 
@@ -150,6 +150,9 @@ router.get('/:id', authenticate, async (req, res) => {
 
     if (req.user.role === 'student' && String(student.userId) !== String(req.user._id)) {
       return res.status(403).json({ error: 'Access denied to another student’s private record' });
+    }
+    if (req.user.role === 'parent' && !canParentAccessStudent(req.parentProfile, student._id)) {
+      return res.status(403).json({ error: 'Access denied: student is not linked to your parent account' });
     }
     if (
       req.user.role === 'teacher' &&

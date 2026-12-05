@@ -9,6 +9,7 @@ export default function AnnouncementsPage() {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState('academic');
+  const [targetRole, setTargetRole] = useState('all');
   const [isPublic, setIsPublic] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -24,7 +25,7 @@ export default function AnnouncementsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.post('/announcements', { title, content, category, isPublic, targetRole: 'all' });
+      await api.post('/announcements', { title, content, category, isPublic, targetRole });
       setTitle('');
       setContent('');
       load();
@@ -40,7 +41,7 @@ export default function AnnouncementsPage() {
           {(user?.role === 'admin' || user?.role === 'teacher') && (
             <form onSubmit={handlePublish} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
               <h2 className="font-serif text-lg font-bold text-[#0A5C36]">Publish Announcement</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   type="text"
                   required
@@ -59,6 +60,16 @@ export default function AnnouncementsPage() {
                   <option value="admissions">Admissions</option>
                   <option value="holiday">Holiday</option>
                   <option value="general">General</option>
+                </select>
+                <select
+                  value={targetRole}
+                  onChange={(e) => setTargetRole(e.target.value)}
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="all">All Portal Users</option>
+                  <option value="parent">Parents &amp; Guardians</option>
+                  <option value="student">Students Only</option>
+                  <option value="teacher">Teachers Only</option>
                 </select>
               </div>
               <textarea

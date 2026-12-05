@@ -1,6 +1,6 @@
 import express from 'express';
-import { AcademicSession, Attendance, Student, Term } from '../models/index.js';
-import { authenticate, authorize, canTeacherAccess } from '../middleware/auth.js';
+import { AcademicSession, Attendance, Parent, Student, Term } from '../models/index.js';
+import { authenticate, authorize, canTeacherAccess, resolveParentStudentId } from '../middleware/auth.js';
 import { calculateAttendanceSummary } from '../services/gradingService.js';
 import { notifyUsers } from '../services/notificationService.js';
 import { logAudit } from '../services/auditService.js';
@@ -24,6 +24,34 @@ router.get('/', authenticate, async (req, res) => {
         req.studentProfile._id,
         req.query.sessionId || req.studentProfile.sessionId,
         req.query.termId || req.studentProfile.currentTermId
+      );
+      return res.json({ records, summary });
+    }
+
+    if (req.user.role === 'parent') {
+      const resolved = resolveParentStudentId(req.parentProfile, req.query.studentId);
+      if (resolved.error) return res.status(resolved.errorStatus).json({ error: resolved.error });
+      if (!resolved.studentId) {
+        return res.json({
+          records: [],
+          summary: { totalDays: 0, present: 0, absent: 0, late: 0, excused: 0, percentage: 100 },
+        });
+      }
+      const ward = await Student.findById(resolved.studentId).lean();
+      if (!ward) return res.status(404).json({ error: 'Linked student not found' });
+
+      const query = { studentId: ward._id };
+      if (req.query.sessionId) query.sessionId = req.query.sessionId;
+      if (req.query.termId) query.termId = req.query.termId;
+
+      const records = await Attendance.find(query)
+        .populate('subjectId', 'name code')
+        .sort({ date: -1 })
+        .lean();
+      const summary = await calculateAttendanceSummary(
+        ward._id,
+        req.query.sessionId || ward.sessionId,
+        req.query.termId || ward.currentTermId
       );
       return res.json({ records, summary });
     }
@@ -180,6 +208,18 @@ router.post('/mark', authenticate, authorize('teacher', 'admin'), async (req, re
             type: 'attendance',
             link: '/portal/student/attendance',
           });
+        }
+        if (match) {
+          const linkedParents = await Parent.find({ children: s._id, isActive: true }).lean();
+          if (linkedParents.length > 0) {
+            await notifyUsers({
+              userIds: linkedParents.map((p) => p.userId),
+              title: `Ward Attendance Alert (${s.fullName})`,
+              message: `${s.fullName} was marked ${match.status} on ${date}.`,
+              type: 'attendance',
+              link: '/portal/parent/attendance',
+            });
+          }
         }
       }
     }

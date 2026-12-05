@@ -16,6 +16,7 @@ import {
   Answer,
   LearningMaterial,
   Notification,
+  Parent,
   Question,
   ReportCard,
   Result,
@@ -33,9 +34,232 @@ function randomNonLoginHash() {
   return bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 8);
 }
 
+async function ensureDemoParentAndSiblingSeeded() {
+  const existingParent = await Parent.findOne({ isDemo: true }).lean();
+  if (existingParent) return;
+
+  const amara = await Student.findOne({ studentId: 'CRV-2026-0142' }).lean();
+  if (!amara) return;
+
+  const jss2Class = await ClassModel.findOne({ name: 'JSS 2' }).lean();
+  const jss2Arm = jss2Class ? await ClassArm.findOne({ classId: jss2Class._id, name: 'A' }).lean() : null;
+  const currentSession = await AcademicSession.findOne({ isCurrent: true }).lean();
+  const currentTerm = await Term.findOne({ isCurrent: true }).lean();
+  const adminUser = await User.findOne({ role: 'admin' }).lean();
+
+  let chinedu = await Student.findOne({ studentId: 'CRV-2026-0215' }).lean();
+  if (!chinedu && jss2Class && currentSession && currentTerm) {
+    const chineduEmail = 'chinedu.nwosu@student.crestview.sch.ng';
+    let cUser = await User.findOne({ email: chineduEmail }).lean();
+    if (!cUser) {
+      cUser = await User.create({
+        email: chineduEmail,
+        passwordHash: randomNonLoginHash(),
+        fullName: 'Chinedu Nwosu',
+        role: 'student',
+        isActive: true,
+        isDemo: true,
+      });
+    }
+    chinedu = await Student.create({
+      userId: cUser._id,
+      studentId: 'CRV-2026-0215',
+      fullName: 'Chinedu Nwosu',
+      email: chineduEmail,
+      gender: 'Male',
+      dateOfBirth: '2012-05-14',
+      classId: jss2Class._id,
+      armId: jss2Arm?._id || null,
+      sessionId: currentSession._id,
+      currentTermId: currentTerm._id,
+      admissionDate: '2025-09-08',
+      address: '42 Allen Avenue, Ikeja, Lagos',
+      guardianName: 'Mrs. Ngozi Nwosu',
+      guardianPhone: '+234 803 741 2201',
+      status: 'active',
+      isDemo: true,
+    });
+
+    await Enrollment.create({
+      studentId: chinedu._id,
+      classId: jss2Class._id,
+      armId: jss2Arm?._id || null,
+      sessionId: currentSession._id,
+      termId: currentTerm._id,
+      status: 'enrolled',
+    });
+
+    // JSS 2 Attendance for Chinedu
+    const jssDates = [
+      '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06',
+      '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13',
+    ];
+    await Attendance.create(
+      jssDates.map((date, idx) => ({
+        studentId: chinedu._id,
+        classId: jss2Class._id,
+        armId: jss2Arm?._id || null,
+        sessionId: currentSession._id,
+        termId: currentTerm._id,
+        date,
+        status: idx === 5 ? 'late' : 'present',
+        remark: idx === 5 ? 'Arrived 10 minutes past morning assembly due to traffic' : '',
+        recordedBy: adminUser?._id || null,
+      }))
+    );
+
+    // JSS 2 Subjects & Results for Chinedu
+    const jssSubjects = await Subject.find({
+      code: { $in: ['MTH', 'ENG', 'BSC', 'BST', 'SOS', 'BUS', 'CSC', 'CIV'] },
+    }).lean();
+
+    for (let i = 0; i < jssSubjects.length; i++) {
+      const subj = jssSubjects[i];
+      const ca = 15 + (i % 4);
+      const test = 14 + (i % 5);
+      const exam = 43 + ((i * 3) % 11);
+      const total = ca + test + exam;
+      const { grade, remark } = computeGrade(total, DEFAULT_GRADING_SCALE);
+      await Result.create({
+        studentId: chinedu._id,
+        subjectId: subj._id,
+        classId: jss2Class._id,
+        armId: jss2Arm?._id || null,
+        sessionId: currentSession._id,
+        termId: currentTerm._id,
+        caScore: ca,
+        testScore: test,
+        examScore: exam,
+        totalScore: total,
+        grade,
+        remark,
+        isPublished: true,
+        locked: true,
+        updatedBy: adminUser?._id || null,
+      });
+    }
+
+    await generateClassReportCards({
+      classId: jss2Class._id,
+      sessionId: currentSession._id,
+      termId: currentTerm._id,
+      approvedBy: adminUser?._id || null,
+      publish: true,
+    });
+
+    // JSS 2 Timetable & Sample Assignment
+    const teacher2 = await Teacher.findOne({ staffId: 'STF-2022-014' }).lean();
+    const teacher3 = await Teacher.findOne({ staffId: 'STF-2020-003' }).lean();
+    const subjByCode = new Map(jssSubjects.map((s) => [s.code, s]));
+    const jssSchedule = [
+      { dayOfWeek: 'Monday', startTime: '08:00', endTime: '09:00', code: 'ENG', teacherId: teacher2?._id, room: 'JSS Block · 102' },
+      { dayOfWeek: 'Tuesday', startTime: '09:15', endTime: '10:15', code: 'MTH', teacherId: teacher2?._id, room: 'JSS Block · 102' },
+      { dayOfWeek: 'Wednesday', startTime: '10:45', endTime: '11:45', code: 'BSC', teacherId: teacher3?._id, room: 'Junior Science Lab' },
+      { dayOfWeek: 'Thursday', startTime: '08:00', endTime: '09:00', code: 'CSC', teacherId: teacher3?._id, room: 'ICT Laboratory' },
+      { dayOfWeek: 'Friday', startTime: '09:15', endTime: '10:15', code: 'CIV', teacherId: teacher2?._id, room: 'JSS Block · 102' },
+    ];
+    const validTimetable = jssSchedule
+      .filter((item) => subjByCode.get(item.code))
+      .map((item) => ({
+        classId: jss2Class._id,
+        armId: jss2Arm?._id || null,
+        subjectId: subjByCode.get(item.code)._id,
+        teacherId: item.teacherId || null,
+        sessionId: currentSession._id,
+        termId: currentTerm._id,
+        dayOfWeek: item.dayOfWeek,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        room: item.room,
+        type: 'lesson',
+      }));
+    if (validTimetable.length > 0) {
+      await Timetable.create(validTimetable);
+    }
+
+    if (subjByCode.get('BSC')) {
+      await Assignment.create({
+        title: 'JSS 2 Basic Science: Renewable vs Non-Renewable Energy Chart',
+        description: 'Draw and label 4 examples of renewable energy sources used in Nigeria with a short note on solar energy.',
+        classId: jss2Class._id,
+        subjectId: subjByCode.get('BSC')._id,
+        sessionId: currentSession._id,
+        termId: currentTerm._id,
+        teacherId: teacher3?._id || null,
+        dueDate: '2026-12-12',
+        maxScore: 20,
+        status: 'active',
+        isDemo: true,
+      });
+    }
+  }
+
+  const parentEmail = 'ngozi.nwosu@parent.crestview.sch.ng';
+  let parentUser = await User.findOne({ email: parentEmail }).lean();
+  if (!parentUser) {
+    parentUser = await User.create({
+      email: parentEmail,
+      passwordHash: randomNonLoginHash(),
+      fullName: 'Mrs. Ngozi Nwosu',
+      role: 'parent',
+      phone: '+234 803 741 2201',
+      isActive: true,
+      isDemo: true,
+    });
+  }
+
+  const linkedWards = [amara._id, ...(chinedu ? [chinedu._id] : [])];
+  await Parent.create({
+    userId: parentUser._id,
+    parentId: 'PAR-2026-001',
+    fullName: 'Mrs. Ngozi Nwosu',
+    email: parentEmail,
+    phone: '+234 803 741 2201',
+    address: '42 Allen Avenue, Ikeja, Lagos',
+    relationship: 'Mother',
+    occupation: 'Architect',
+    children: linkedWards,
+    isActive: true,
+    isDemo: true,
+  });
+
+  await Announcement.create({
+    title: 'First Term PTA Open Day & Parent-Teacher Conference',
+    content:
+      'All parents and guardians are invited to the First Term Open Day to review academic progress, inspect notebooks, and meet class teachers before terminal examinations.',
+    category: 'event',
+    targetRole: 'parent',
+    eventDate: '2026-11-28',
+    location: 'School Assembly Hall & Classrooms',
+    isPublic: false,
+    isPinned: true,
+    authorId: adminUser?._id || null,
+  });
+
+  await Notification.create([
+    {
+      userId: parentUser._id,
+      title: 'Amara Nwosu · First Term Report Card Published',
+      message: 'The official 2026/2027 First Term report card for Amara Nwosu (SSS 2 A) is ready to view and download.',
+      type: 'report_card',
+      link: '/portal/parent/report-cards',
+      isRead: false,
+    },
+    {
+      userId: parentUser._id,
+      title: 'PTA Open Day Reminder (Nov 28)',
+      message: 'Join teachers this Saturday for the First Term Parent-Teacher Conference at Crestview Academy.',
+      type: 'announcement',
+      link: '/portal/announcements',
+      isRead: false,
+    },
+  ]);
+}
+
 export async function ensureDemoDataSeeded() {
   const existingClasses = await ClassModel.countDocuments();
   if (existingClasses > 0) {
+    await ensureDemoParentAndSiblingSeeded();
     return { seeded: false, reason: 'already_populated' };
   }
 
@@ -909,6 +1133,8 @@ export async function ensureDemoDataSeeded() {
       isRead: true,
     },
   ]);
+
+  await ensureDemoParentAndSiblingSeeded();
 
   console.log('Demo dataset seeded successfully.');
   return { seeded: true };

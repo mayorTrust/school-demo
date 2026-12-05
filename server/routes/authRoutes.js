@@ -1,7 +1,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
-import { SchoolConfig, Student, Teacher, User } from '../models/index.js';
+import { Parent, SchoolConfig, Student, Teacher, User } from '../models/index.js';
 import { authenticate, clearSessionCookie, setSessionCookie, signToken } from '../middleware/auth.js';
 import { authLimiter } from '../middleware/security.js';
 import { logAudit } from '../services/auditService.js';
@@ -23,6 +23,22 @@ async function buildUserSessionPayload(user) {
       .populate('assignedClasses', 'name level')
       .populate('assignedSubjects', 'name code department')
       .lean();
+  } else if (user.role === 'parent') {
+    const parentDoc = await Parent.findOne({ userId: user._id }).lean();
+    if (parentDoc) {
+      const childIds = parentDoc.children || [];
+      const hydratedChildren =
+        childIds.length > 0
+          ? await Student.find({ _id: { $in: childIds } })
+              .populate('classId', 'name level')
+              .populate('armId', 'name')
+              .populate('sessionId', 'name')
+              .populate('currentTermId', 'name nextResumptionDate')
+              .sort({ fullName: 1 })
+              .lean()
+          : [];
+      profile = { ...parentDoc, children: hydratedChildren };
+    }
   }
   return {
     user: {
@@ -125,6 +141,10 @@ router.post('/login', authLimiter, async (req, res) => {
       const tch = await Teacher.findOne({ staffId: loginKey.toUpperCase() }).lean();
       if (tch) user = await User.findById(tch.userId).lean();
     }
+    if (!user) {
+      const par = await Parent.findOne({ parentId: loginKey.toUpperCase() }).lean();
+      if (par) user = await User.findById(par.userId).lean();
+    }
 
     let authenticated = false;
     if (user && user.isActive) {
@@ -172,7 +192,7 @@ router.post('/demo-login', authLimiter, async (req, res) => {
       return res.status(403).json({ error: 'Demo sandbox login is disabled in production.' });
     }
     const { role } = req.body;
-    if (!['student', 'teacher', 'admin'].includes(role)) {
+    if (!['student', 'teacher', 'parent', 'admin'].includes(role)) {
       return res.status(400).json({ error: 'Invalid demo role requested.' });
     }
 
@@ -234,6 +254,13 @@ router.put('/profile', authenticate, uploadMiddleware.single('avatar'), async (r
       if (updates.phone !== undefined) tchUpdates.phone = updates.phone;
       if (updates.avatarUrl) tchUpdates.avatarUrl = updates.avatarUrl;
       await Teacher.findByIdAndUpdate(req.teacherProfile._id, { $set: tchUpdates });
+    } else if (req.user.role === 'parent' && req.parentProfile) {
+      const parUpdates = {};
+      if (updates.fullName) parUpdates.fullName = updates.fullName;
+      if (updates.phone !== undefined) parUpdates.phone = updates.phone;
+      if (updates.avatarUrl) parUpdates.avatarUrl = updates.avatarUrl;
+      if (address !== undefined) parUpdates.address = String(address).trim();
+      await Parent.findByIdAndUpdate(req.parentProfile._id, { $set: parUpdates });
     }
 
     const payload = await buildUserSessionPayload(updatedUser);

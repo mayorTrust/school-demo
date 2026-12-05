@@ -45,10 +45,20 @@ const NAV_BY_ROLE = {
     { to: '/portal/announcements', label: 'Announcements', icon: Megaphone },
     { to: '/portal/student/profile', label: 'Account Settings', icon: Settings },
   ],
+  parent: [
+    { to: '/portal/parent', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/portal/parent/attendance', label: 'Ward Attendance', icon: Calendar },
+    { to: '/portal/parent/results', label: 'Academic Results', icon: FileSpreadsheet },
+    { to: '/portal/parent/report-cards', label: 'Report Cards', icon: FileText },
+    { to: '/portal/parent/academics', label: 'Homework & Timetable', icon: BookOpen },
+    { to: '/portal/announcements', label: 'Announcements', icon: Megaphone },
+    { to: '/portal/student/profile', label: 'Account Settings', icon: Settings },
+  ],
   admin: [
     { to: '/portal/admin', label: 'Overview', icon: LayoutDashboard, end: true },
     { to: '/portal/admin/students', label: 'Students', icon: Users },
-    { to: '/portal/admin/teachers', label: 'Teachers', icon: UserCheck },
+    { to: '/portal/admin/parents', label: 'Parents & Guardians', icon: UserCheck },
+    { to: '/portal/admin/teachers', label: 'Teachers', icon: GraduationCap },
     { to: '/portal/admin/academics', label: 'Academics & Timetable', icon: BookOpen },
     { to: '/portal/admin/results', label: 'Results & Report Cards', icon: FileText },
     { to: '/portal/admin/admissions', label: 'Admissions & Inquiries', icon: ClipboardCheck },
@@ -84,11 +94,17 @@ export default function PortalLayout({ title, breadcrumb = 'Portal', children })
 
         <div className="px-5 py-4 border-b border-white/10">
           <p className="text-xs text-slate-400">
-            {user?.role === 'admin' ? 'School Administration' : user?.role === 'teacher' ? 'Teachers\u2019 Workspace' : 'Student Portal'}
+            {user?.role === 'admin'
+              ? 'School Administration'
+              : user?.role === 'teacher'
+              ? 'Teachers\u2019 Workspace'
+              : user?.role === 'parent'
+              ? 'Parent & Guardian Portal'
+              : 'Student Portal'}
           </p>
           <p className="text-sm font-semibold text-white truncate mt-0.5">{user?.fullName}</p>
           <p className="text-xs font-mono text-[#D4AF6A] mt-0.5 truncate">
-            {profile?.studentId || profile?.staffId || user?.email}
+            {profile?.studentId || profile?.staffId || profile?.parentId || user?.email}
           </p>
         </div>
 
