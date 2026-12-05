@@ -29,10 +29,10 @@ export function AuthProvider({ children }) {
         socketRef.current = null;
       }
       if (!token) return;
-      const socket = io({
-        auth: { token },
-        transports: ['websocket', 'polling'],
-      });
+      const socket = io('https://crestview-academy-api.onrender.com', {
+  auth: { token },
+  transports: ['websocket', 'polling'],
+});
       socket.on('notification:new', (notif) => {
         setNotifications((prev) => {
           if (prev.some((n) => String(n._id) === String(notif._id))) return prev;
