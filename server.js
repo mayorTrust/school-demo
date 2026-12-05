@@ -56,10 +56,21 @@ async function startServer() {
   // Trust proxy in hosted environments
   app.set('trust proxy', 1);
 
-  // Allow the deployed GitHub Pages frontend to access the API
+// Allow deployed and local frontends to access the API
+const allowedOrigins = [
+  'https://mayortrust.github.io',
+  'http://localhost:3000',
+];
+
 app.use(
   cors({
-    origin: 'https://mayortrust.github.io',
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   })
