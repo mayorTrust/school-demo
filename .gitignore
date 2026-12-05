@@ -9,8 +9,4 @@ coverage/
 
 # Local persistent database
 server/data/school_db.json
-
-server/data/school_db.backup.json
-
-server/data/school_db.json
 server/data/school_db.backup.json
