@@ -27,6 +27,7 @@ import {
   resolvePeriod,
   reversePaymentTransaction,
   roundMoney,
+  withComputedAge,
 } from '../services/financeService.js';
 import { getSchoolConfigDoc } from '../services/gradingService.js';
 
@@ -690,7 +691,7 @@ router.get('/students', authenticate, authorize('admin'), async (req, res) => {
         const outstandingBalance = roundMoney(stuInvs.reduce((acc, i) => acc + Number(i.balance || 0), 0));
         const opt = normalizeTransportOption(s.transportationOption);
         return {
-          ...s,
+          ...withComputedAge(s),
           transportationOption: opt,
           transportCharge: getTransportCharge(opt, transportConfig),
           invoiceCount: stuInvs.length,

@@ -27,6 +27,7 @@ import {
   deriveStudentNames,
   maybeGenerateInvoiceForNewStudent,
   normalizeTransportOption,
+  withComputedAge,
 } from '../services/financeService.js';
 import {
   finalizeUploadedFile,
@@ -39,12 +40,13 @@ async function buildUserSessionPayload(user) {
   let profile = null;
 
   if (user.role === 'student') {
-    profile = await Student.findOne({ userId: user._id })
+    const rawStu = await Student.findOne({ userId: user._id })
       .populate('classId', 'name level')
       .populate('armId', 'name')
       .populate('sessionId', 'name')
       .populate('currentTermId', 'name nextResumptionDate')
       .lean();
+    profile = withComputedAge(rawStu);
   } else if (user.role === 'teacher') {
     profile = await Teacher.findOne({ userId: user._id })
       .populate('assignedClasses', 'name level')
@@ -193,7 +195,6 @@ router.post('/register-student', authLimiter, async (req, res) => {
       fullName,
       email,
       password,
-      age,
       dateOfBirth,
       gender,
       classId,
@@ -226,10 +227,7 @@ router.post('/register-student', authLimiter, async (req, res) => {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
 
-    const parsedAge =
-      age !== undefined && age !== '' && age !== null
-        ? Math.max(4, Math.min(35, Number(age)))
-        : computeAgeFromDob(dateOfBirth);
+    const parsedAge = computeAgeFromDob(dateOfBirth);
     const transportOpt = normalizeTransportOption(transportationOption);
 
     const passwordHash = await bcrypt.hash(String(password), 10);
@@ -492,7 +490,6 @@ router.put(
         lastName,
         phone,
         address,
-        age,
         dateOfBirth,
         transportationOption,
         guardianName,
@@ -547,15 +544,9 @@ router.put(
           stuUpdates.address = String(address).trim();
         }
 
-        if (age !== undefined && age !== '' && age !== null) {
-          const nAge = Number(age);
-          if (Number.isFinite(nAge) && nAge >= 4 && nAge <= 35) stuUpdates.age = nAge;
-        }
         if (dateOfBirth !== undefined && dateOfBirth) {
           stuUpdates.dateOfBirth = String(dateOfBirth);
-          if (stuUpdates.age === undefined && !req.studentProfile.age) {
-            stuUpdates.age = computeAgeFromDob(dateOfBirth);
-          }
+          stuUpdates.age = computeAgeFromDob(dateOfBirth);
         }
         if (transportationOption !== undefined) {
           stuUpdates.transportationOption = normalizeTransportOption(transportationOption);

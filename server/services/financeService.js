@@ -41,15 +41,38 @@ export function formatTransportLabel(opt) {
 
 export function computeAgeFromDob(dob) {
   if (!dob) return null;
-  const parsed = new Date(dob);
-  if (Number.isNaN(parsed.getTime())) return null;
+  const str = String(dob).trim();
+  const ymd = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  let birthYear;
+  let birthMonth;
+  let birthDay;
+  if (ymd) {
+    birthYear = Number(ymd[1]);
+    birthMonth = Number(ymd[2]) - 1;
+    birthDay = Number(ymd[3]);
+  } else {
+    const parsed = new Date(str);
+    if (Number.isNaN(parsed.getTime())) return null;
+    birthYear = parsed.getFullYear();
+    birthMonth = parsed.getMonth();
+    birthDay = parsed.getDate();
+  }
   const today = new Date();
-  let age = today.getFullYear() - parsed.getFullYear();
-  const m = today.getMonth() - parsed.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < parsed.getDate())) {
+  let age = today.getFullYear() - birthYear;
+  const m = today.getMonth() - birthMonth;
+  if (m < 0 || (m === 0 && today.getDate() < birthDay)) {
     age--;
   }
   return age >= 0 && age <= 120 ? age : null;
+}
+
+export function withComputedAge(student) {
+  if (!student) return student;
+  const computed = computeAgeFromDob(student.dateOfBirth);
+  return {
+    ...student,
+    age: computed !== null ? computed : student.age ?? null,
+  };
 }
 
 export function deriveStudentNames({ firstName, lastName, fullName }) {
@@ -564,11 +587,6 @@ export async function recordPaymentAndGenerateReceipt({
     err.status = 400;
     throw err;
   }
-  if (!purpose || !String(purpose).trim()) {
-    const err = new Error('Payment purpose is required.');
-    err.status = 400;
-    throw err;
-  }
   if (!(numAmount > 0)) {
     const err = new Error('Payment amount must be greater than zero.');
     err.status = 400;
@@ -645,6 +663,8 @@ export async function recordPaymentAndGenerateReceipt({
       }
     }
 
+    const resolvedPurpose = String(purpose || '').trim() || (invoice ? `Invoice ${invoice.invoiceNumber}` : 'School Payment');
+
     if (!confirmDuplicate) {
       const dupSame = await withSess(Payment.findOne({
         studentId: student._id,
@@ -652,7 +672,6 @@ export async function recordPaymentAndGenerateReceipt({
         amount: numAmount,
         paymentDate: cleanDate,
         paymentMethod,
-        purpose: String(purpose).trim(),
         entryType: 'payment',
         isReversed: false,
       })).lean();
@@ -709,8 +728,8 @@ export async function recordPaymentAndGenerateReceipt({
       sessionId: session._id,
       termId: term._id,
       invoiceId: invoice?._id || null,
-      purpose: String(purpose).trim(),
-      purposeCategory,
+      purpose: resolvedPurpose,
+      purposeCategory: purposeCategory || 'school_fees',
       entryType: 'payment',
       isReversed: false,
       amount: numAmount,
@@ -954,7 +973,7 @@ export async function getStudentFinanceSnapshot({ studentId, sessionId = null, t
   const totalOutstanding = roundMoney(invoices.reduce((s, i) => s + Number(i.balance || 0), 0));
 
   return {
-    student,
+    student: withComputedAge(student),
     summary: {
       totalExpected,
       totalPaid: totalNetPayments,

@@ -1,18 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RotateCcw, Search, Receipt as ReceiptIcon } from 'lucide-react';
 import PortalLayout from '../../../components/PortalLayout.jsx';
 import FinancePeriodBar from '../../../components/FinancePeriodBar.jsx';
+import PopupSelect from '../../../components/PopupSelect.jsx';
 import ReceiptDocument from '../../../components/ReceiptDocument.jsx';
+import StudentSearchSelect from '../../../components/StudentSearchSelect.jsx';
 import { useFinancePeriods } from '../../../hooks/useFinancePeriods.js';
 import api from '../../../services/api.js';
 import { formatNaira, formatPaymentMethod } from '../../../utils/financeHelpers.js';
 
-const PURPOSE_PRESETS = [
-  { label: 'School Fees', category: 'school_fees' },
-  { label: 'Transportation', category: 'transportation' },
-  { label: 'Books & Materials', category: 'books' },
-  { label: 'Custom Payment Purpose', category: 'custom' },
+const METHOD_OPTIONS = [
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'pos', label: 'POS Terminal' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'other', label: 'Other' },
+];
+
+const METHOD_FILTER_OPTIONS = [
+  { value: '', label: 'All Payment Methods' },
+  ...METHOD_OPTIONS,
 ];
 
 export default function FinancePayments() {
@@ -20,22 +28,24 @@ export default function FinancePayments() {
   const [searchParams] = useSearchParams();
   const preselectedStudent = searchParams.get('studentId') || '';
 
-  const [students, setStudents] = useState([]);
-  const [studentInvoices, setStudentInvoices] = useState([]);
-  const [payments, setPayments] = useState([]);
   const [classFilter, setClassFilter] = useState('');
   const [methodFilter, setMethodFilter] = useState('');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `payments:${periods.sessionId || 'cur'}:${periods.termId || 'cur'}:${classFilter}:${methodFilter}:${search.trim()}`;
+
+  const [studentInvoices, setStudentInvoices] = useState([]);
+  const [payments, setPayments] = useState(() => periods.getCached(cacheKey) || []);
+  const [loading, setLoading] = useState(() => !periods.getCached(cacheKey));
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [duplicateWarning, setDuplicateWarning] = useState('');
+  const reqIdRef = useRef(0);
+  const invReqIdRef = useRef(0);
 
   const [form, setForm] = useState({
     studentId: preselectedStudent,
-    purposeCategory: 'school_fees',
-    purpose: 'School Fees',
     invoiceId: '',
     amount: '',
     paymentMethod: 'bank_transfer',
@@ -49,55 +59,103 @@ export default function FinancePayments() {
   const [reverseTarget, setReverseTarget] = useState(null);
   const [reverseReason, setReverseReason] = useState('');
 
-  const loadPayments = useCallback(async () => {
-    if (!periods.ready) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (periods.sessionId) params.set('sessionId', periods.sessionId);
-      if (periods.termId) params.set('termId', periods.termId);
-      if (classFilter) params.set('classId', classFilter);
-      if (methodFilter) params.set('paymentMethod', methodFilter);
-      if (search.trim()) params.set('search', search.trim());
-
-      const [stuRes, payRes] = await Promise.all([
-        api.get('/students?status=active'),
-        api.get(`/finance/payments?${params.toString()}`),
-      ]);
-      setStudents(stuRes.data || []);
-      setPayments(payRes.data || []);
-      if (stuRes.data?.[0]) {
-        setForm((p) => (p.studentId ? p : { ...p, studentId: preselectedStudent || String(stuRes.data[0]._id) }));
-      }
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (preselectedStudent) {
+      setForm((p) => ({ ...p, studentId: preselectedStudent, invoiceId: '' }));
+    } else if (!form.studentId && periods.students[0]) {
+      setForm((p) => ({ ...p, studentId: String(periods.students[0]._id) }));
     }
-  }, [periods.ready, periods.sessionId, periods.termId, classFilter, methodFilter, search]);
+  }, [preselectedStudent, periods.students]);
+
+  const loadPayments = useCallback(
+    async ({ force = false } = {}) => {
+      if (!periods.ready) return;
+      const reqId = ++reqIdRef.current;
+      const cached = !force ? periods.getCached(cacheKey) : null;
+      if (cached) {
+        setPayments(cached);
+        setLoading(false);
+        setRefreshing(true);
+      } else {
+        setRefreshing(true);
+      }
+      setErr('');
+
+      try {
+        const params = new URLSearchParams();
+        if (periods.sessionId) params.set('sessionId', periods.sessionId);
+        if (periods.termId) params.set('termId', periods.termId);
+        if (classFilter) params.set('classId', classFilter);
+        if (methodFilter) params.set('paymentMethod', methodFilter);
+        if (search.trim()) params.set('search', search.trim());
+
+        const payRes = await api.get(`/finance/payments?${params.toString()}`);
+        if (reqId !== reqIdRef.current) return;
+        const list = payRes.data || [];
+        setPayments(list);
+        periods.setCached(cacheKey, list);
+      } catch (e) {
+        if (reqId !== reqIdRef.current) return;
+        setErr(e.response?.data?.error || 'Unable to load payment history.');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [periods.ready, periods.sessionId, periods.termId, periods.dataVersion, classFilter, methodFilter, search, cacheKey]
+  );
 
   useEffect(() => {
     loadPayments();
   }, [loadPayments]);
 
-  useEffect(() => {
-    if (!form.studentId) {
+  const loadStudentInvoices = useCallback(async (studentId) => {
+    if (!studentId) {
       setStudentInvoices([]);
       return;
     }
-    const params = new URLSearchParams({ studentId: form.studentId });
-    if (periods.sessionId) params.set('sessionId', periods.sessionId);
-    if (periods.termId) params.set('termId', periods.termId);
-    api.get(`/finance/invoices?${params.toString()}`).then((res) => {
+    const reqId = ++invReqIdRef.current;
+    try {
+      const params = new URLSearchParams({ studentId });
+      if (periods.sessionId) params.set('sessionId', periods.sessionId);
+      if (periods.termId) params.set('termId', periods.termId);
+      const res = await api.get(`/finance/invoices?${params.toString()}`);
+      if (reqId !== invReqIdRef.current) return;
       const list = (res.data.invoices || []).filter((i) => i.status !== 'void');
       setStudentInvoices(list);
       const openInv = list.find((i) => Number(i.balance || 0) > 0);
-      setForm((p) => ({
-        ...p,
-        invoiceId: openInv && p.purposeCategory === 'school_fees' ? String(openInv._id) : '',
-      }));
-    });
-  }, [form.studentId, periods.sessionId, periods.termId]);
+      setForm((p) => {
+        if (String(p.studentId) !== String(studentId)) return p;
+        return {
+          ...p,
+          invoiceId: openInv ? String(openInv._id) : '',
+        };
+      });
+    } catch {
+      if (reqId === invReqIdRef.current) setStudentInvoices([]);
+    }
+  }, [periods.sessionId, periods.termId]);
+
+  useEffect(() => {
+    loadStudentInvoices(form.studentId);
+  }, [form.studentId, loadStudentInvoices, periods.dataVersion]);
 
   const selectedInvoice = studentInvoices.find((i) => String(i._id) === String(form.invoiceId));
+
+  const invoiceOptions = useMemo(
+    () => [
+      { value: '', label: 'No linked invoice (direct payment)' },
+      ...studentInvoices.map((inv) => ({
+        value: String(inv._id),
+        label: inv.invoiceNumber,
+        sublabel: `Total ${formatNaira(inv.totalExpected)} · Bal ${formatNaira(inv.balance)}`,
+        badge: inv.status,
+      })),
+    ],
+    [studentInvoices]
+  );
 
   const submitPayment = async (confirmDuplicate = false) => {
     setBusy(true);
@@ -118,8 +176,6 @@ export default function FinancePayments() {
         invoiceId: form.invoiceId || null,
         sessionId: periods.sessionId,
         termId: periods.termId,
-        purpose: form.purpose,
-        purposeCategory: form.purposeCategory,
         amount: Number(form.amount),
         paymentMethod: form.paymentMethod,
         transactionReference: form.transactionReference,
@@ -139,11 +195,9 @@ export default function FinancePayments() {
         `Payment ${data.payment.paymentReference} recorded and receipt ${data.receipt.receiptNumber} generated automatically.`
       );
       setPreviewReceipt(data.receipt);
-      loadPayments();
-      if (form.studentId) {
-        const res = await api.get(`/finance/invoices?studentId=${form.studentId}&sessionId=${periods.sessionId}&termId=${periods.termId}`);
-        setStudentInvoices((res.data.invoices || []).filter((i) => i.status !== 'void'));
-      }
+      periods.invalidateFinance();
+      loadPayments({ force: true });
+      loadStudentInvoices(form.studentId);
     } catch (e) {
       if (e.response?.data?.code === 'POTENTIAL_DUPLICATE') {
         setDuplicateWarning(e.response.data.error);
@@ -156,9 +210,13 @@ export default function FinancePayments() {
   };
 
   const handleOpenReceipt = async (receiptId) => {
-    const { data } = await api.get(`/finance/receipts/${receiptId}`);
-    setPreviewReceipt(data);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      const { data } = await api.get(`/finance/receipts/${receiptId}`);
+      setPreviewReceipt(data);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) {
+      setErr(e.response?.data?.error || 'Unable to open receipt.');
+    }
   };
 
   const handleConfirmReverse = async (e) => {
@@ -174,13 +232,17 @@ export default function FinancePayments() {
       setMsg(`Payment ${reverseTarget.paymentReference} reversed via ${data.reversal.paymentReference}. Original record preserved.`);
       setReverseTarget(null);
       setReverseReason('');
-      loadPayments();
+      periods.invalidateFinance();
+      loadPayments({ force: true });
+      if (form.studentId) loadStudentInvoices(form.studentId);
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to reverse payment.');
     } finally {
       setBusy(false);
     }
   };
+
+  const hasFilters = Boolean(classFilter || methodFilter || search.trim());
 
   return (
     <PortalLayout title="Record & Manage Payments" breadcrumb="School Management / Payments">
@@ -196,7 +258,38 @@ export default function FinancePayments() {
           onTermChange={periods.setTermId}
           onClassChange={setClassFilter}
           showClass
-        />
+          showReset={hasFilters}
+          onResetFilters={() => {
+            setClassFilter('');
+            setMethodFilter('');
+            setSearch('');
+          }}
+          onRefresh={() => loadPayments({ force: true })}
+          refreshing={refreshing}
+        >
+          <div className="w-full sm:w-auto sm:min-w-[180px] flex-1 sm:flex-initial">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Method</label>
+            <PopupSelect
+              ariaLabel="Filter by payment method"
+              options={METHOD_FILTER_OPTIONS}
+              value={methodFilter}
+              onChange={setMethodFilter}
+            />
+          </div>
+          <div className="w-full sm:w-auto sm:min-w-[210px] flex-1 sm:flex-initial">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Search Payments</label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Ref, student or admission no..."
+                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md min-h-[38px]"
+              />
+            </div>
+          </div>
+        </FinancePeriodBar>
 
         {msg && <div className="p-3 bg-emerald-50 border border-emerald-200 rounded text-sm text-emerald-800">{msg}</div>}
         {err && <div className="p-3 bg-rose-50 border border-rose-200 rounded text-sm text-rose-800">{err}</div>}
@@ -256,82 +349,39 @@ export default function FinancePayments() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Student</label>
-              <select
-                required
+              <StudentSearchSelect
+                students={periods.students}
                 value={form.studentId}
-                onChange={(e) => setForm({ ...form, studentId: e.target.value, invoiceId: '' })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-              >
-                <option value="">Select student...</option>
-                {students.map((s) => (
-                  <option key={s._id} value={s._id}>
-                    {s.fullName} ({s.studentId} · {s.classId?.name})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Purpose Category</label>
-              <select
-                value={form.purposeCategory}
-                onChange={(e) => {
-                  const cat = e.target.value;
-                  const preset = PURPOSE_PRESETS.find((x) => x.category === cat);
-                  setForm((p) => ({
-                    ...p,
-                    purposeCategory: cat,
-                    purpose: cat === 'custom' ? '' : preset?.label || p.purpose,
-                  }));
-                }}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-              >
-                {PURPOSE_PRESETS.map((p) => (
-                  <option key={p.category} value={p.category}>{p.label}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Purpose</label>
-              <input
-                type="text"
                 required
-                value={form.purpose}
-                onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-                placeholder="e.g. School Fees, Bus Fare, Textbooks"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                onChange={(studentId) => setForm({ ...form, studentId, invoiceId: '' })}
+                placeholder="Search student by name or class..."
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Related Invoice (Optional / Recommended for School Fees)
+                Related Invoice (Optional)
               </label>
-              <select
+              <PopupSelect
+                ariaLabel="Related invoice"
+                options={invoiceOptions}
                 value={form.invoiceId}
-                onChange={(e) => setForm({ ...form, invoiceId: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-              >
-                <option value="">No linked invoice (direct payment)</option>
-                {studentInvoices.map((inv) => (
-                  <option key={inv._id} value={inv._id}>
-                    {inv.invoiceNumber} — Total {formatNaira(inv.totalExpected)} · Bal {formatNaira(inv.balance)} ({inv.status})
-                  </option>
-                ))}
-              </select>
+                placeholder="No linked invoice (direct payment)"
+                onChange={(val) => setForm({ ...form, invoiceId: val })}
+                menuMinWidth={260}
+              />
               {selectedInvoice && (
                 <p className="text-[11px] font-mono text-[#0A5C36] mt-1">
                   Expected: {formatNaira(selectedInvoice.totalExpected)} · Paid: {formatNaira(selectedInvoice.amountPaid)} · Remaining Balance: {formatNaira(selectedInvoice.balance)}
                 </p>
               )}
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Amount Received (₦)</label>
               <input
@@ -342,7 +392,7 @@ export default function FinancePayments() {
                 value={form.amount}
                 onChange={(e) => setForm({ ...form, amount: e.target.value })}
                 placeholder="e.g. 50000"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md min-h-[38px]"
               />
               {selectedInvoice && Number(selectedInvoice.balance) > 0 && (
                 <button
@@ -357,17 +407,12 @@ export default function FinancePayments() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Method</label>
-              <select
+              <PopupSelect
+                ariaLabel="Payment method"
+                options={METHOD_OPTIONS}
                 value={form.paymentMethod}
-                onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-              >
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="cash">Cash</option>
-                <option value="pos">POS Terminal</option>
-                <option value="cheque">Cheque</option>
-                <option value="other">Other</option>
-              </select>
+                onChange={(val) => setForm({ ...form, paymentMethod: val })}
+              />
             </div>
           </div>
 
@@ -456,31 +501,9 @@ export default function FinancePayments() {
 
         {/* Payment History Table */}
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
             <h2 className="font-serif text-lg font-bold text-slate-900">Permanent Payment History</h2>
-            <div className="flex flex-wrap gap-2">
-              <select
-                value={methodFilter}
-                onChange={(e) => setMethodFilter(e.target.value)}
-                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
-              >
-                <option value="">All Methods</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="cash">Cash</option>
-                <option value="pos">POS</option>
-                <option value="cheque">Cheque</option>
-              </select>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search ref, student, purpose..."
-                  className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded w-56"
-                />
-              </div>
-            </div>
+            <span className="text-xs font-mono text-slate-500">{payments.length} record(s)</span>
           </div>
 
           <div className="overflow-x-auto">
@@ -489,7 +512,7 @@ export default function FinancePayments() {
                 <tr>
                   <th className="py-3 px-4 font-semibold">Date &amp; Ref</th>
                   <th className="py-3 px-4 font-semibold">Student</th>
-                  <th className="py-3 px-4 font-semibold">Purpose &amp; Invoice</th>
+                  <th className="py-3 px-4 font-semibold">Invoice &amp; Reference</th>
                   <th className="py-3 px-4 font-semibold">Method</th>
                   <th className="py-3 px-4 font-semibold text-right">Amount</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
@@ -497,13 +520,13 @@ export default function FinancePayments() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {loading ? (
+                {loading && payments.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-sm text-slate-500">Loading payment history...</td>
                   </tr>
                 ) : payments.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-sm text-slate-500">No payments recorded yet.</td>
+                    <td colSpan={7} className="p-8 text-center text-sm text-slate-500">No payments match the selected filters.</td>
                   </tr>
                 ) : (
                   payments.map((p) => (
@@ -519,10 +542,11 @@ export default function FinancePayments() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-xs">
-                        <span className="font-medium text-slate-900 block">{p.purpose}</span>
-                        <span className="font-mono text-slate-500">
+                        <span className="font-medium text-slate-900 block">
                           {p.invoiceId?.invoiceNumber || 'Direct Payment'}
-                          {p.transactionReference ? ` · ${p.transactionReference}` : ''}
+                        </span>
+                        <span className="font-mono text-slate-500">
+                          {p.transactionReference || p.description || p.purpose}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-700">{formatPaymentMethod(p.paymentMethod)}</td>

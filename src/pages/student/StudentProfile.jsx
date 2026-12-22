@@ -2,6 +2,7 @@ import { useState } from 'react';
 import PortalLayout from '../../components/PortalLayout.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import api from '../../services/api.js';
+import { calculateAgeFromDob } from '../../utils/financeHelpers.js';
 
 export default function StudentProfile() {
   const { user, profile, refreshUser } = useAuth();
@@ -10,7 +11,7 @@ export default function StudentProfile() {
     fullName: user?.fullName || '',
     firstName: profile?.firstName || derivedParts[0] || '',
     lastName: profile?.lastName || derivedParts.slice(1).join(' ') || '',
-    age: profile?.age ?? '',
+    dateOfBirth: profile?.dateOfBirth || '',
     transportationOption: profile?.transportationOption || 'none',
     phone: user?.phone || '',
     address: profile?.address || '',
@@ -35,7 +36,7 @@ export default function StudentProfile() {
         fd.append('firstName', form.firstName);
         fd.append('lastName', form.lastName);
         fd.append('fullName', `${form.firstName} ${form.lastName}`.trim() || form.fullName);
-        if (form.age !== '' && form.age !== null) fd.append('age', String(form.age));
+        if (form.dateOfBirth) fd.append('dateOfBirth', form.dateOfBirth);
         fd.append('transportationOption', form.transportationOption);
         fd.append('guardianName', form.guardianName);
         fd.append('guardianPhone', form.guardianPhone);
@@ -111,8 +112,13 @@ export default function StudentProfile() {
                 <dd className="font-semibold text-slate-900 mt-0.5">{profile.currentTermId?.name || 'First Term'}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Age</dt>
-                <dd className="font-mono text-slate-900 mt-0.5">{profile.age ?? '—'}</dd>
+                <dt className="text-xs text-slate-500">Date of Birth / Age</dt>
+                <dd className="font-mono text-slate-900 mt-0.5">
+                  {profile.dateOfBirth || '—'}{' '}
+                  {calculateAgeFromDob(profile.dateOfBirth, profile.age) !== null
+                    ? `(Age ${calculateAgeFromDob(profile.dateOfBirth, profile.age)})`
+                    : ''}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-500">Transportation</dt>
@@ -191,13 +197,19 @@ export default function StudentProfile() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Age</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Date of Birth
+                    {form.dateOfBirth && calculateAgeFromDob(form.dateOfBirth) !== null && (
+                      <span className="ml-1.5 font-mono text-[#0A5C36] font-normal">
+                        (Age {calculateAgeFromDob(form.dateOfBirth)})
+                      </span>
+                    )}
+                  </label>
                   <input
-                    type="number"
-                    min={4}
-                    max={35}
-                    value={form.age}
-                    onChange={(e) => setForm({ ...form, age: e.target.value })}
+                    type="date"
+                    max={new Date().toISOString().slice(0, 10)}
+                    value={form.dateOfBirth}
+                    onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
                   />
                 </div>

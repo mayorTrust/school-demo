@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { FinanceProvider } from './context/FinanceContext.jsx';
 import { SchoolProvider } from './context/SchoolContext.jsx';
 
 import HomePage from './pages/public/HomePage.jsx';
@@ -93,6 +94,7 @@ export default function App() {
     <BrowserRouter basename={routerBasename}>
       <SchoolProvider>
         <AuthProvider>
+          <FinanceProvider>
           <Routes>
             {/* Public Institutional Website */}
             <Route path="/" element={<HomePage />} />
@@ -432,6 +434,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </FinanceProvider>
         </AuthProvider>
       </SchoolProvider>
     </BrowserRouter>

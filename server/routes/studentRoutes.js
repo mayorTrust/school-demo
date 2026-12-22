@@ -28,6 +28,7 @@ import {
   maybeGenerateInvoiceForNewStudent,
   normalizeTransportOption,
   roundMoney,
+  withComputedAge,
 } from '../services/financeService.js';
 
 const router = express.Router();
@@ -100,7 +101,7 @@ router.get('/dashboard', authenticate, authorize('student'), async (req, res) =>
     };
 
     res.json({
-      student,
+      student: withComputedAge(student),
       attendanceSummary,
       averageScore: avgScore,
       recentResults: results,
@@ -153,7 +154,7 @@ router.get('/', authenticate, authorize('admin', 'teacher'), async (req, res) =>
       );
     }
 
-    res.json(students);
+    res.json(students.map(withComputedAge));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -182,7 +183,7 @@ router.get('/:id', authenticate, async (req, res) => {
     ) {
       return res.status(403).json({ error: 'Student is not in your assigned classes' });
     }
-    res.json(student);
+    res.json(withComputedAge(student));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -200,7 +201,6 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
       studentId,
       gender,
       dateOfBirth,
-      age,
       classId,
       armId,
       transportationOption,
@@ -232,10 +232,7 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
     const currentSession = await AcademicSession.findOne({ isCurrent: true }).lean();
     const currentTerm = await Term.findOne({ isCurrent: true }).lean();
     const generatedId = studentId ? String(studentId).trim().toUpperCase() : `CRV-${new Date().getFullYear()}-${crypto.randomInt(1000, 9999)}`;
-    const parsedAge =
-      age !== undefined && age !== '' && age !== null
-        ? Math.max(4, Math.min(35, Number(age)))
-        : computeAgeFromDob(dateOfBirth);
+    const parsedAge = computeAgeFromDob(dateOfBirth);
 
     const student = await Student.create({
       userId: user._id,
@@ -298,7 +295,6 @@ router.put('/:id', authenticate, authorize('admin'), async (req, res) => {
       'fullName',
       'gender',
       'dateOfBirth',
-      'age',
       'classId',
       'armId',
       'sessionId',
@@ -325,8 +321,8 @@ router.put('/:id', authenticate, authorize('admin'), async (req, res) => {
       updates.lastName = names.lastName;
       updates.fullName = names.fullName;
     }
-    if (updates.age !== undefined) {
-      updates.age = updates.age === '' || updates.age === null ? null : Math.max(4, Math.min(35, Number(updates.age)));
+    if (updates.dateOfBirth !== undefined) {
+      updates.age = computeAgeFromDob(updates.dateOfBirth);
     }
     if (updates.transportationOption !== undefined) {
       updates.transportationOption = normalizeTransportOption(updates.transportationOption);
