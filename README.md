@@ -9,8 +9,21 @@ npm install
 cp .env.example .env     # optional: edit school name, phone, address
 npm run dev              # http://localhost:3000
 ```
-Demo data (Nigerian names, subjects, calendar) is created automatically on first run in development.
-To re-create it after changing `server/scripts/seed.js`, delete the `server/data` folder and restart.
+Demo data (Nigerian names, subjects, calendar, students, teachers, parents, attendance, results, exams, admissions, inquiries, and finance/billing records) is created automatically on first run in development.
+
+## Seed or reset test data
+Collaborators can seed or refresh test data at any time:
+```
+npm run seed             # Idempotent: seeds missing demo data without wiping existing records
+npm run seed:reset       # Fresh reset: clears all dev/local data and re-seeds from scratch (blocked in production)
+```
+Demo account password (for newly seeded accounts, or override with `DEMO_PASSWORD`): `Crestview@2026`
+- Admin: `admin.demo@crestview.sch.ng`
+- Teacher: `d.okafor@crestview.sch.ng`
+- Parent (2 wards): `ngozi.nwosu@parent.crestview.sch.ng`
+- Student: `amara.nwosu@student.crestview.sch.ng`
+
+Run `node server/scripts/seed.js --help` for options. Both commands work with either `MONGODB_URI` or the local persistent store (`server/data/school_db.json`).
 
 ## Make it your own
 - **School name, motto, address, phone, email:** `.env` (SCHOOL_*) or Admin portal > Settings.

@@ -3,9 +3,12 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Bell,
   BookOpen,
+  Bus,
   Calendar,
   CheckCheck,
   ClipboardCheck,
+  CreditCard,
+  FileBarChart2,
   FileSpreadsheet,
   FileText,
   GraduationCap,
@@ -13,9 +16,11 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  Receipt,
   Settings,
   UserCheck,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -30,6 +35,7 @@ const NAV_BY_ROLE = {
     { to: '/portal/student/attendance', label: 'My Attendance', icon: Calendar },
     { to: '/portal/student/results', label: 'My Results', icon: FileSpreadsheet },
     { to: '/portal/student/report-cards', label: 'My Report Cards', icon: FileText },
+    { to: '/portal/student/finances', label: 'Fees & Receipts', icon: Wallet },
     { to: '/portal/student/exams', label: 'Online Exams & Tests', icon: ClipboardCheck },
     { to: '/portal/student/assignments', label: 'Assignments', icon: GraduationCap },
     { to: '/portal/student/materials', label: 'Learning Materials', icon: BookOpen },
@@ -66,6 +72,17 @@ const NAV_BY_ROLE = {
     { to: '/portal/announcements', label: 'Announcements', icon: Megaphone },
   ],
 };
+
+const SCHOOL_MANAGEMENT_NAV = [
+  { to: '/portal/admin/school/overview', label: 'Overview', icon: Wallet },
+  { to: '/portal/admin/school/fees', label: 'Fee Structure', icon: FileSpreadsheet },
+  { to: '/portal/admin/school/transportation', label: 'Transportation', icon: Bus },
+  { to: '/portal/admin/school/students', label: 'Students', icon: Users },
+  { to: '/portal/admin/school/payments', label: 'Payments', icon: CreditCard },
+  { to: '/portal/admin/school/invoices', label: 'Invoices', icon: FileText },
+  { to: '/portal/admin/school/receipts', label: 'Receipts', icon: Receipt },
+  { to: '/portal/admin/school/reports', label: 'Financial Reports', icon: FileBarChart2 },
+];
 
 export default function PortalLayout({ title, breadcrumb = 'Portal', children }) {
   const { user, profile, logout, notifications, unreadCount, markNotificationRead, markAllRead } = useAuth();
@@ -129,6 +146,32 @@ export default function PortalLayout({ title, breadcrumb = 'Portal', children })
               </NavLink>
             );
           })}
+          {user?.role === 'admin' && (
+            <div className="pt-4 mt-4 border-t border-white/10 space-y-1">
+              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#D4AF6A]">
+                School Management
+              </p>
+              {SCHOOL_MANAGEMENT_NAV.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                        isActive
+                          ? 'bg-white/15 text-white'
+                          : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                      }`
+                    }
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          )}
         </nav>
 
         <div className="p-3 border-t border-white/10 space-y-1">
@@ -185,6 +228,31 @@ export default function PortalLayout({ title, breadcrumb = 'Portal', children })
                   </NavLink>
                 );
               })}
+              {user?.role === 'admin' && (
+                <div className="pt-4 mt-4 border-t border-white/10 space-y-1">
+                  <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#D4AF6A]">
+                    School Management
+                  </p>
+                  {SCHOOL_MANAGEMENT_NAV.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setSidebarOpen(false)}
+                        className={({ isActive }) =>
+                          `flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium ${
+                            isActive ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/10'
+                          }`
+                        }
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              )}
             </nav>
             <div className="p-3 border-t border-white/10">
               <button

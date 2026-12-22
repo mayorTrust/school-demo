@@ -323,6 +323,10 @@ class LocalQuery {
     return this;
   }
 
+  session() {
+    return this;
+  }
+
   async exec() {
     let result = await this.executor();
     if (Array.isArray(result)) {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowRight, BookOpen, Calendar, ClipboardCheck, FileText, GraduationCap } from 'lucide-react';
+import { ArrowRight, BookOpen, Calendar, ClipboardCheck, FileText, GraduationCap, Wallet } from 'lucide-react';
 import PortalLayout from '../../components/PortalLayout.jsx';
 import api from '../../services/api.js';
+import { formatNaira } from '../../utils/financeHelpers.js';
 
 export default function StudentDashboard() {
   const [data, setData] = useState(null);
@@ -40,7 +41,7 @@ export default function StudentDashboard() {
     );
   }
 
-  const { student, attendanceSummary, averageScore, recentResults, upcomingExams, pendingAssignments, subjectsCount, announcements } = data;
+  const { student, attendanceSummary, averageScore, recentResults, upcomingExams, pendingAssignments, subjectsCount, announcements, financeSummary } = data;
   const chartData = recentResults.map((r) => ({
     subject: r.subjectId?.code || r.subjectId?.name?.slice(0, 6) || 'SUB',
     score: r.totalScore,
@@ -112,6 +113,33 @@ export default function StudentDashboard() {
             <p className="text-xs text-slate-600 mt-1 tabular-nums">{subjectsCount} enrolled subjects</p>
           </div>
         </section>
+
+        {/* Financial Summary Strip (Read-Only) */}
+        {financeSummary && (
+          <section className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-md bg-[#F3F8F4] border border-slate-200 flex items-center justify-center shrink-0">
+                <Wallet className="w-5 h-5 text-[#0A5C36]" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500">FEES &amp; PAYMENTS</p>
+                <p className="text-sm text-slate-900 mt-0.5 font-mono tabular-nums">
+                  Total Billed: <strong>{formatNaira(financeSummary.totalExpected)}</strong> · Paid:{' '}
+                  <strong className="text-[#0A5C36]">{formatNaira(financeSummary.totalPaid)}</strong> · Balance:{' '}
+                  <strong className={financeSummary.totalOutstanding > 0 ? 'text-amber-700' : 'text-emerald-700'}>
+                    {formatNaira(financeSummary.totalOutstanding)}
+                  </strong>
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/portal/student/finances"
+              className="px-4 py-2 text-xs font-semibold border border-slate-300 text-slate-800 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              View Invoices &amp; Receipts &rarr;
+            </Link>
+          </section>
+        )}
 
         {/* Chart + Action Queues */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

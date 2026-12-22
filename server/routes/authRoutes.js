@@ -1,8 +1,19 @@
 
 import express from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
-import { Parent, SchoolConfig, Student, Teacher, User } from '../models/index.js';
+import {
+  AcademicSession,
+  ClassModel,
+  Enrollment,
+  Parent,
+  SchoolConfig,
+  Student,
+  Teacher,
+  Term,
+  User,
+} from '../models/index.js';
 import {
   authenticate,
   clearSessionCookie,
@@ -11,6 +22,12 @@ import {
 } from '../middleware/auth.js';
 import { authLimiter } from '../middleware/security.js';
 import { logAudit } from '../services/auditService.js';
+import {
+  computeAgeFromDob,
+  deriveStudentNames,
+  maybeGenerateInvoiceForNewStudent,
+  normalizeTransportOption,
+} from '../services/financeService.js';
 import {
   finalizeUploadedFile,
   uploadMiddleware,
@@ -162,6 +179,131 @@ router.post('/bootstrap-admin', authLimiter, async (req, res) => {
 
     const payload = await buildUserSessionPayload(adminUser);
 
+    res.status(201).json({ token, ...payload });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/register-student', authLimiter, async (req, res) => {
+  try {
+    const {
+      firstName,
+      lastName,
+      fullName,
+      email,
+      password,
+      age,
+      dateOfBirth,
+      gender,
+      classId,
+      armId,
+      transportationOption,
+      guardianName,
+      guardianPhone,
+      address,
+    } = req.body;
+
+    const names = deriveStudentNames({ firstName, lastName, fullName });
+    if (!names.firstName || !names.lastName) {
+      return res.status(400).json({ error: 'First name and last name are required.' });
+    }
+    if (!email || !password || String(password).length < 8) {
+      return res.status(400).json({ error: 'Valid email and a password of at least 8 characters are required.' });
+    }
+    if (!classId) {
+      return res.status(400).json({ error: 'Please select your class.' });
+    }
+
+    const cls = await ClassModel.findById(classId).lean();
+    if (!cls) {
+      return res.status(400).json({ error: 'Selected class not found.' });
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const existing = await User.findOne({ email: cleanEmail }).lean();
+    if (existing) {
+      return res.status(409).json({ error: 'An account with this email already exists.' });
+    }
+
+    const parsedAge =
+      age !== undefined && age !== '' && age !== null
+        ? Math.max(4, Math.min(35, Number(age)))
+        : computeAgeFromDob(dateOfBirth);
+    const transportOpt = normalizeTransportOption(transportationOption);
+
+    const passwordHash = await bcrypt.hash(String(password), 10);
+    const user = await User.create({
+      email: cleanEmail,
+      passwordHash,
+      fullName: names.fullName,
+      role: 'student',
+      isActive: true,
+      isDemo: false,
+      lastLoginAt: new Date().toISOString(),
+    });
+
+    const [currentSession, currentTerm] = await Promise.all([
+      AcademicSession.findOne({ isCurrent: true }).lean(),
+      Term.findOne({ isCurrent: true }).lean(),
+    ]);
+
+    let studentId = `CRV-${new Date().getFullYear()}-${crypto.randomInt(1000, 9999)}`;
+    for (let i = 0; i < 5; i++) {
+      const taken = await Student.findOne({ studentId }).lean();
+      if (!taken) break;
+      studentId = `CRV-${new Date().getFullYear()}-${crypto.randomInt(1000, 9999)}`;
+    }
+
+    const student = await Student.create({
+      userId: user._id,
+      studentId,
+      firstName: names.firstName,
+      lastName: names.lastName,
+      fullName: names.fullName,
+      email: cleanEmail,
+      gender: ['Male', 'Female', 'Other'].includes(gender) ? gender : 'Female',
+      dateOfBirth: dateOfBirth || '',
+      age: parsedAge,
+      classId: cls._id,
+      armId: armId || null,
+      sessionId: currentSession?._id || null,
+      currentTermId: currentTerm?._id || null,
+      transportationOption: transportOpt,
+      admissionDate: new Date().toISOString().slice(0, 10),
+      address: address ? String(address).trim() : '',
+      guardianName: guardianName ? String(guardianName).trim() : '',
+      guardianPhone: guardianPhone ? String(guardianPhone).trim() : '',
+      status: 'active',
+      isDemo: false,
+    });
+
+    if (currentSession) {
+      await Enrollment.create({
+        studentId: student._id,
+        classId: cls._id,
+        armId: armId || null,
+        sessionId: currentSession._id,
+        termId: currentTerm?._id || null,
+        status: 'enrolled',
+      });
+    }
+
+    // If an active fee structure exists for this class in the active term, generate invoice
+    await maybeGenerateInvoiceForNewStudent(student, user, req);
+
+    await logAudit({
+      user,
+      action: 'STUDENT_SELF_REGISTER',
+      resource: 'Student',
+      resourceId: student._id,
+      details: `${student.fullName} (${student.studentId}) registered for ${cls.name} · Transport: ${transportOpt}`,
+      req,
+    });
+
+    const token = signToken(user);
+    setSessionCookie(res, token);
+    const payload = await buildUserSessionPayload(user);
     res.status(201).json({ token, ...payload });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -344,11 +486,28 @@ router.put(
   uploadMiddleware.single('avatar'),
   async (req, res) => {
     try {
-      const { fullName, phone, address } = req.body;
+      const {
+        fullName,
+        firstName,
+        lastName,
+        phone,
+        address,
+        age,
+        dateOfBirth,
+        transportationOption,
+        guardianName,
+        guardianPhone,
+        classId,
+      } = req.body;
       const updates = {};
 
-      if (fullName) {
-        updates.fullName = String(fullName).trim();
+      const derived =
+        req.user.role === 'student'
+          ? deriveStudentNames({ firstName, lastName, fullName })
+          : { fullName: fullName ? String(fullName).trim() : '' };
+
+      if (derived.fullName) {
+        updates.fullName = derived.fullName;
       }
 
       if (phone !== undefined) {
@@ -374,6 +533,8 @@ router.put(
       if (req.user.role === 'student' && req.studentProfile) {
         const stuUpdates = {};
 
+        if (derived.firstName) stuUpdates.firstName = derived.firstName;
+        if (derived.lastName) stuUpdates.lastName = derived.lastName;
         if (updates.fullName) {
           stuUpdates.fullName = updates.fullName;
         }
@@ -384,6 +545,30 @@ router.put(
 
         if (address !== undefined) {
           stuUpdates.address = String(address).trim();
+        }
+
+        if (age !== undefined && age !== '' && age !== null) {
+          const nAge = Number(age);
+          if (Number.isFinite(nAge) && nAge >= 4 && nAge <= 35) stuUpdates.age = nAge;
+        }
+        if (dateOfBirth !== undefined && dateOfBirth) {
+          stuUpdates.dateOfBirth = String(dateOfBirth);
+          if (stuUpdates.age === undefined && !req.studentProfile.age) {
+            stuUpdates.age = computeAgeFromDob(dateOfBirth);
+          }
+        }
+        if (transportationOption !== undefined) {
+          stuUpdates.transportationOption = normalizeTransportOption(transportationOption);
+        }
+        if (guardianName !== undefined) {
+          stuUpdates.guardianName = String(guardianName).trim();
+        }
+        if (guardianPhone !== undefined) {
+          stuUpdates.guardianPhone = String(guardianPhone).trim();
+        }
+        // Only allow student onboarding to set classId if it is not yet assigned
+        if (classId && !req.studentProfile.classId) {
+          stuUpdates.classId = classId;
         }
 
         await Student.findByIdAndUpdate(

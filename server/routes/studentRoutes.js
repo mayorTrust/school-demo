@@ -10,7 +10,9 @@ import {
   Enrollment,
   Examination,
   ExaminationAttempt,
+  Invoice,
   Notification,
+  Payment,
   Result,
   Student,
   Subject,
@@ -20,6 +22,13 @@ import {
 import { authenticate, authorize, canParentAccessStudent, canTeacherAccess } from '../middleware/auth.js';
 import { calculateAttendanceSummary } from '../services/gradingService.js';
 import { logAudit } from '../services/auditService.js';
+import {
+  computeAgeFromDob,
+  deriveStudentNames,
+  maybeGenerateInvoiceForNewStudent,
+  normalizeTransportOption,
+  roundMoney,
+} from '../services/financeService.js';
 
 const router = express.Router();
 
@@ -78,6 +87,18 @@ router.get('/dashboard', authenticate, authorize('student'), async (req, res) =>
         ? Math.round((results.reduce((sum, r) => sum + Number(r.totalScore || 0), 0) / results.length) * 10) / 10
         : 0;
 
+    const [issuedInvoices, stuPayments] = await Promise.all([
+      Invoice.find({ studentId: student._id, status: { $in: ['issued', 'partial', 'paid'] } }).lean(),
+      Payment.find({ studentId: student._id }).lean(),
+    ]);
+    const financeSummary = {
+      invoiceCount: issuedInvoices.length,
+      totalExpected: roundMoney(issuedInvoices.reduce((s, i) => s + Number(i.totalExpected || 0), 0)),
+      totalPaid: roundMoney(Math.max(0, stuPayments.reduce((s, p) => s + Number(p.amount || 0), 0))),
+      totalOutstanding: roundMoney(issuedInvoices.reduce((s, i) => s + Number(i.balance || 0), 0)),
+      unpaidInvoicesCount: issuedInvoices.filter((i) => Number(i.balance || 0) > 0).length,
+    };
+
     res.json({
       student,
       attendanceSummary,
@@ -89,6 +110,7 @@ router.get('/dashboard', authenticate, authorize('student'), async (req, res) =>
       subjects,
       announcements,
       notifications,
+      financeSummary,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -170,22 +192,27 @@ router.get('/:id', authenticate, async (req, res) => {
 router.post('/', authenticate, authorize('admin'), async (req, res) => {
   try {
     const {
+      firstName,
+      lastName,
       fullName,
       email,
       password,
       studentId,
       gender,
       dateOfBirth,
+      age,
       classId,
       armId,
+      transportationOption,
       admissionDate,
       address,
       guardianName,
       guardianPhone,
     } = req.body;
 
-    if (!fullName || !email || !password || !classId) {
-      return res.status(400).json({ error: 'Full name, email, initial password, and class are required.' });
+    const names = deriveStudentNames({ firstName, lastName, fullName });
+    if (!names.fullName || !email || !password || !classId) {
+      return res.status(400).json({ error: 'Student name, email, initial password, and class are required.' });
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
@@ -196,7 +223,7 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
     const user = await User.create({
       email: cleanEmail,
       passwordHash,
-      fullName: String(fullName).trim(),
+      fullName: names.fullName,
       role: 'student',
       isActive: true,
       isDemo: false,
@@ -205,18 +232,26 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
     const currentSession = await AcademicSession.findOne({ isCurrent: true }).lean();
     const currentTerm = await Term.findOne({ isCurrent: true }).lean();
     const generatedId = studentId ? String(studentId).trim().toUpperCase() : `CRV-${new Date().getFullYear()}-${crypto.randomInt(1000, 9999)}`;
+    const parsedAge =
+      age !== undefined && age !== '' && age !== null
+        ? Math.max(4, Math.min(35, Number(age)))
+        : computeAgeFromDob(dateOfBirth);
 
     const student = await Student.create({
       userId: user._id,
       studentId: generatedId,
-      fullName: String(fullName).trim(),
+      firstName: names.firstName,
+      lastName: names.lastName,
+      fullName: names.fullName,
       email: cleanEmail,
       gender: gender || 'Female',
-      dateOfBirth: dateOfBirth || '2010-01-01',
+      dateOfBirth: dateOfBirth || '',
+      age: parsedAge,
       classId,
       armId: armId || null,
       sessionId: currentSession?._id || null,
       currentTermId: currentTerm?._id || null,
+      transportationOption: normalizeTransportOption(transportationOption),
       admissionDate: admissionDate || new Date().toISOString().slice(0, 10),
       address: address || '',
       guardianName: guardianName || '',
@@ -236,12 +271,15 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
       });
     }
 
+    // Generate applicable invoice if active fee structure exists for class in current term
+    const generatedInvoice = await maybeGenerateInvoiceForNewStudent(student, req.user, req);
+
     await logAudit({
       user: req.user,
       action: 'REGISTER_STUDENT',
       resource: 'Student',
       resourceId: student._id,
-      details: `${student.fullName} (${student.studentId})`,
+      details: `${student.fullName} (${student.studentId})${generatedInvoice ? ` · Invoice ${generatedInvoice.invoiceNumber}` : ''}`,
       req,
     });
 
@@ -255,13 +293,17 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
 router.put('/:id', authenticate, authorize('admin'), async (req, res) => {
   try {
     const allowed = [
+      'firstName',
+      'lastName',
       'fullName',
       'gender',
       'dateOfBirth',
+      'age',
       'classId',
       'armId',
       'sessionId',
       'currentTermId',
+      'transportationOption',
       'address',
       'guardianName',
       'guardianPhone',
@@ -270,6 +312,24 @@ router.put('/:id', authenticate, authorize('admin'), async (req, res) => {
     const updates = {};
     for (const k of allowed) {
       if (req.body[k] !== undefined) updates[k] = req.body[k];
+    }
+    if (updates.firstName !== undefined || updates.lastName !== undefined) {
+      const existing = await Student.findById(req.params.id).lean();
+      if (!existing) return res.status(404).json({ error: 'Student not found' });
+      const names = deriveStudentNames({
+        firstName: updates.firstName ?? existing.firstName,
+        lastName: updates.lastName ?? existing.lastName,
+        fullName: updates.fullName ?? existing.fullName,
+      });
+      updates.firstName = names.firstName;
+      updates.lastName = names.lastName;
+      updates.fullName = names.fullName;
+    }
+    if (updates.age !== undefined) {
+      updates.age = updates.age === '' || updates.age === null ? null : Math.max(4, Math.min(35, Number(updates.age)));
+    }
+    if (updates.transportationOption !== undefined) {
+      updates.transportationOption = normalizeTransportOption(updates.transportationOption);
     }
 
     const updated = await Student.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true });

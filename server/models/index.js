@@ -23,14 +23,23 @@ const StudentSchema = new Schema(
   {
     userId: { type: ObjectId, ref: 'User', required: true, index: true },
     studentId: { type: String, required: true, unique: true, index: true },
+    firstName: { type: String, default: '', trim: true },
+    lastName: { type: String, default: '', trim: true },
     fullName: { type: String, required: true, trim: true },
     email: { type: String, required: true, lowercase: true, trim: true },
     gender: { type: String, enum: ['Male', 'Female', 'Other'], default: 'Female' },
     dateOfBirth: { type: String, default: '2010-05-14' },
+    age: { type: Number, default: null },
     classId: { type: ObjectId, ref: 'Class', index: true },
     armId: { type: ObjectId, ref: 'ClassArm', index: true },
     sessionId: { type: ObjectId, ref: 'AcademicSession', index: true },
     currentTermId: { type: ObjectId, ref: 'Term' },
+    transportationOption: {
+      type: String,
+      enum: ['none', 'one_way', 'two_way'],
+      default: 'none',
+      index: true,
+    },
     admissionDate: { type: String, default: '2024-09-09' },
     address: { type: String, default: '' },
     guardianName: { type: String, default: '' },
@@ -485,6 +494,177 @@ const ContactInquirySchema = new Schema(
   { timestamps: true }
 );
 
+// School & Financial Management Models
+const FeeStructureSchema = new Schema(
+  {
+    classId: { type: ObjectId, ref: 'Class', required: true, index: true },
+    sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
+    termId: { type: ObjectId, ref: 'Term', required: true, index: true },
+    title: { type: String, required: true, trim: true },
+    items: {
+      type: Array,
+      default: [], // [{ id, name, description, amount, category }]
+    },
+    subtotal: { type: Number, default: 0, min: 0 },
+    status: { type: String, enum: ['draft', 'active', 'archived'], default: 'draft', index: true },
+    version: { type: Number, default: 1 },
+    dueDate: { type: String, default: '' },
+    notes: { type: String, default: '' },
+    activatedAt: { type: Date, default: null },
+    activatedBy: { type: ObjectId, ref: 'User', default: null },
+    createdBy: { type: ObjectId, ref: 'User', default: null },
+    updatedBy: { type: ObjectId, ref: 'User', default: null },
+  },
+  { timestamps: true }
+);
+
+const TransportationConfigSchema = new Schema(
+  {
+    sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
+    termId: { type: ObjectId, ref: 'Term', required: true, index: true },
+    oneWayAmount: { type: Number, default: 0, min: 0 },
+    twoWayAmount: { type: Number, default: 0, min: 0 },
+    description: { type: String, default: 'School bus transportation service' },
+    isActive: { type: Boolean, default: true },
+    updatedBy: { type: ObjectId, ref: 'User', default: null },
+  },
+  { timestamps: true }
+);
+
+const StudentFeeAdjustmentSchema = new Schema(
+  {
+    studentId: { type: ObjectId, ref: 'Student', required: true, index: true },
+    sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
+    termId: { type: ObjectId, ref: 'Term', required: true, index: true },
+    type: { type: String, enum: ['discount', 'exemption', 'additional_charge'], required: true },
+    label: { type: String, required: true, trim: true },
+    appliesTo: { type: String, enum: ['total', 'tuition', 'transportation'], default: 'total' },
+    amountType: { type: String, enum: ['fixed', 'percentage'], default: 'fixed' },
+    amount: { type: Number, required: true, min: 0 },
+    reason: { type: String, default: '' },
+    status: { type: String, enum: ['approved', 'revoked'], default: 'approved', index: true },
+    approvedBy: { type: ObjectId, ref: 'User', default: null },
+    approvedByName: { type: String, default: '' },
+    approvedAt: { type: Date, default: Date.now },
+    revokedBy: { type: ObjectId, ref: 'User', default: null },
+    revokedReason: { type: String, default: '' },
+    revokedAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+const InvoiceSchema = new Schema(
+  {
+    invoiceNumber: { type: String, required: true, unique: true, index: true },
+    studentId: { type: ObjectId, ref: 'Student', required: true, index: true },
+    classId: { type: ObjectId, ref: 'Class', required: true, index: true },
+    armId: { type: ObjectId, ref: 'ClassArm', default: null },
+    sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
+    termId: { type: ObjectId, ref: 'Term', required: true, index: true },
+    feeStructureId: { type: ObjectId, ref: 'FeeStructure', default: null },
+    lineItems: { type: Array, default: [] }, // [{ description, category, amount }]
+    feeSubtotal: { type: Number, default: 0, min: 0 },
+    transportationOption: { type: String, enum: ['none', 'one_way', 'two_way'], default: 'none' },
+    transportationAmount: { type: Number, default: 0, min: 0 },
+    adjustments: { type: Array, default: [] }, // [{ adjustmentId, label, type, amount }]
+    discountTotal: { type: Number, default: 0, min: 0 },
+    additionalChargeTotal: { type: Number, default: 0, min: 0 },
+    totalExpected: { type: Number, default: 0, min: 0 },
+    amountPaid: { type: Number, default: 0, min: 0 },
+    balance: { type: Number, default: 0, min: 0 },
+    status: { type: String, enum: ['draft', 'issued', 'partial', 'paid', 'void'], default: 'draft', index: true },
+    dueDate: { type: String, default: '' },
+    notes: { type: String, default: '' },
+    issuedAt: { type: Date, default: null },
+    issuedBy: { type: ObjectId, ref: 'User', default: null },
+    snapshotStudentName: { type: String, default: '' },
+    snapshotStudentId: { type: String, default: '' },
+    snapshotClassName: { type: String, default: '' },
+    snapshotArmName: { type: String, default: '' },
+    snapshotSessionName: { type: String, default: '' },
+    snapshotTermName: { type: String, default: '' },
+  },
+  { timestamps: true }
+);
+
+const PaymentSchema = new Schema(
+  {
+    paymentReference: { type: String, required: true, unique: true, index: true },
+    transactionReference: { type: String, default: '', trim: true, index: true },
+    idempotencyKey: { type: String, default: '', index: true },
+    studentId: { type: ObjectId, ref: 'Student', required: true, index: true },
+    classId: { type: ObjectId, ref: 'Class', index: true },
+    sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
+    termId: { type: ObjectId, ref: 'Term', required: true, index: true },
+    invoiceId: { type: ObjectId, ref: 'Invoice', default: null, index: true },
+    purpose: { type: String, required: true, trim: true },
+    purposeCategory: {
+      type: String,
+      enum: ['school_fees', 'transportation', 'books', 'custom'],
+      default: 'school_fees',
+    },
+    entryType: { type: String, enum: ['payment', 'reversal'], default: 'payment', index: true },
+    reversesPaymentId: { type: ObjectId, ref: 'Payment', default: null },
+    isReversed: { type: Boolean, default: false },
+    reversalReason: { type: String, default: '' },
+    reversedBy: { type: ObjectId, ref: 'User', default: null },
+    reversedByName: { type: String, default: '' },
+    reversedAt: { type: Date, default: null },
+    amount: { type: Number, required: true }, // positive for payment, negative for reversal
+    paymentMethod: {
+      type: String,
+      enum: ['cash', 'bank_transfer', 'pos', 'cheque', 'other'],
+      default: 'bank_transfer',
+    },
+    paymentDate: { type: String, required: true, index: true },
+    description: { type: String, default: '' },
+    expectedAmountSnapshot: { type: Number, default: 0 },
+    previousPaidTotal: { type: Number, default: 0 },
+    totalPaidAfter: { type: Number, default: 0 },
+    balanceAfter: { type: Number, default: 0 },
+    recordedBy: { type: ObjectId, ref: 'User', default: null },
+    recordedByName: { type: String, default: '' },
+    snapshotStudentName: { type: String, default: '' },
+    snapshotStudentId: { type: String, default: '' },
+    snapshotClassName: { type: String, default: '' },
+    snapshotSessionName: { type: String, default: '' },
+    snapshotTermName: { type: String, default: '' },
+  },
+  { timestamps: true }
+);
+
+const ReceiptSchema = new Schema(
+  {
+    receiptNumber: { type: String, required: true, unique: true, index: true },
+    paymentId: { type: ObjectId, ref: 'Payment', required: true, unique: true, index: true },
+    invoiceId: { type: ObjectId, ref: 'Invoice', default: null, index: true },
+    studentId: { type: ObjectId, ref: 'Student', required: true, index: true },
+    classId: { type: ObjectId, ref: 'Class', index: true },
+    sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
+    termId: { type: ObjectId, ref: 'Term', required: true, index: true },
+    snapshotSchool: { type: Schema.Types.Mixed, default: {} },
+    snapshotStudent: { type: Schema.Types.Mixed, default: {} },
+    invoiceNumber: { type: String, default: '' },
+    sessionName: { type: String, default: '' },
+    termName: { type: String, default: '' },
+    purpose: { type: String, default: '' },
+    paymentMethod: { type: String, default: '' },
+    paymentDate: { type: String, default: '' },
+    transactionReference: { type: String, default: '' },
+    description: { type: String, default: '' },
+    amountExpected: { type: Number, default: 0 },
+    previousPayments: { type: Number, default: 0 },
+    currentPayment: { type: Number, default: 0 },
+    totalAmountPaid: { type: Number, default: 0 },
+    outstandingBalance: { type: Number, default: 0 },
+    paymentStatus: { type: String, enum: ['paid', 'partial', 'recorded', 'reversed'], default: 'recorded' },
+    issuedBy: { type: ObjectId, ref: 'User', default: null },
+    issuedByName: { type: String, default: '' },
+    issuedAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true }
+);
+
 export const User = getModel('User', UserSchema);
 export const Student = getModel('Student', StudentSchema);
 export const Teacher = getModel('Teacher', TeacherSchema);
@@ -513,3 +693,9 @@ export const ActivityLog = getModel('ActivityLog', ActivityLogSchema);
 export const SchoolConfig = getModel('SchoolConfig', SchoolConfigSchema);
 export const AdmissionApplication = getModel('AdmissionApplication', AdmissionApplicationSchema);
 export const ContactInquiry = getModel('ContactInquiry', ContactInquirySchema);
+export const FeeStructure = getModel('FeeStructure', FeeStructureSchema);
+export const TransportationConfig = getModel('TransportationConfig', TransportationConfigSchema);
+export const StudentFeeAdjustment = getModel('StudentFeeAdjustment', StudentFeeAdjustmentSchema);
+export const Invoice = getModel('Invoice', InvoiceSchema);
+export const Payment = getModel('Payment', PaymentSchema);
+export const Receipt = getModel('Receipt', ReceiptSchema);
