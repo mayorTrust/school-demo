@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Edit2, Plus, Search } from 'lucide-react';
 import PortalLayout from '../../components/PortalLayout.jsx';
+import { useFinance } from '../../context/FinanceContext.jsx';
 import api from '../../services/api.js';
+import { calculateAgeFromDob } from '../../utils/financeHelpers.js';
 
 const TRANSPORT_LABELS = {
   none: 'No Transport',
@@ -10,6 +12,7 @@ const TRANSPORT_LABELS = {
 };
 
 export default function AdminStudents() {
+  const { invalidateFinance } = useFinance();
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
   const [arms, setArms] = useState([]);
@@ -26,7 +29,7 @@ export default function AdminStudents() {
     email: '',
     password: '',
     studentId: '',
-    age: '',
+    dateOfBirth: '',
     gender: 'Female',
     classId: '',
     armId: '',
@@ -64,8 +67,9 @@ export default function AdminStudents() {
     try {
       await api.post('/students', form);
       setShowAdd(false);
-      setForm((p) => ({ ...p, firstName: '', lastName: '', email: '', password: '', studentId: '', age: '', transportationOption: 'none' }));
+      setForm((p) => ({ ...p, firstName: '', lastName: '', email: '', password: '', studentId: '', dateOfBirth: '', transportationOption: 'none' }));
       setMsg('Student registered successfully.');
+      invalidateFinance({ refreshMeta: true });
       loadData();
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to register student');
@@ -81,7 +85,7 @@ export default function AdminStudents() {
       await api.put(`/students/${editingStudent._id}`, {
         firstName: editingStudent.firstName,
         lastName: editingStudent.lastName,
-        age: editingStudent.age,
+        dateOfBirth: editingStudent.dateOfBirth,
         gender: editingStudent.gender,
         classId: editingStudent.classId,
         armId: editingStudent.armId || null,
@@ -91,6 +95,7 @@ export default function AdminStudents() {
       });
       setEditingStudent(null);
       setMsg('Student details updated.');
+      invalidateFinance({ refreshMeta: true });
       loadData();
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to update student');
@@ -200,15 +205,23 @@ export default function AdminStudents() {
                 placeholder="Student ID (auto if blank)"
                 className="px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
               />
-              <input
-                type="number"
-                min={4}
-                max={35}
-                value={form.age}
-                onChange={(e) => setForm({ ...form, age: e.target.value })}
-                placeholder="Age"
-                className="px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
+              <div>
+                <input
+                  type="date"
+                  required
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={form.dateOfBirth}
+                  onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
+                  title="Date of Birth"
+                  aria-label="Date of Birth"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+                {form.dateOfBirth && calculateAgeFromDob(form.dateOfBirth) !== null && (
+                  <span className="text-[11px] font-mono text-[#0A5C36] mt-0.5 block">
+                    Calculated Age: {calculateAgeFromDob(form.dateOfBirth)}
+                  </span>
+                )}
+              </div>
               <select
                 value={form.classId}
                 onChange={(e) => setForm({ ...form, classId: e.target.value, armId: '' })}
@@ -303,15 +316,23 @@ export default function AdminStudents() {
                 placeholder="Last Name"
                 className="px-3 py-2 text-sm border border-slate-300 rounded-md"
               />
-              <input
-                type="number"
-                min={4}
-                max={35}
-                value={editingStudent.age}
-                onChange={(e) => setEditingStudent({ ...editingStudent, age: e.target.value })}
-                placeholder="Age"
-                className="px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
+              <div>
+                <input
+                  type="date"
+                  required
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={editingStudent.dateOfBirth}
+                  onChange={(e) => setEditingStudent({ ...editingStudent, dateOfBirth: e.target.value })}
+                  title="Date of Birth"
+                  aria-label="Date of Birth"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+                {editingStudent.dateOfBirth && calculateAgeFromDob(editingStudent.dateOfBirth) !== null && (
+                  <span className="text-[11px] font-mono text-[#0A5C36] mt-0.5 block">
+                    Calculated Age: {calculateAgeFromDob(editingStudent.dateOfBirth)}
+                  </span>
+                )}
+              </div>
               <select
                 value={editingStudent.gender}
                 onChange={(e) => setEditingStudent({ ...editingStudent, gender: e.target.value })}
@@ -439,7 +460,9 @@ export default function AdminStudents() {
                         {s.classId?.name} {s.armId?.name || ''}
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-600">
-                        <span className="font-mono">{s.age ?? '—'}</span> ·{' '}
+                        <span className="font-mono">
+                          {calculateAgeFromDob(s.dateOfBirth, s.age) ?? '—'}
+                        </span> ·{' '}
                         <span>{TRANSPORT_LABELS[s.transportationOption] || 'No Transport'}</span>
                       </td>
                       <td className="py-3 px-4 capitalize text-xs font-semibold">{s.status}</td>
@@ -454,7 +477,7 @@ export default function AdminStudents() {
                               studentId: s.studentId,
                               firstName: s.firstName || parts[0] || '',
                               lastName: s.lastName || parts.slice(1).join(' ') || '',
-                              age: s.age ?? '',
+                              dateOfBirth: s.dateOfBirth || '',
                               gender: s.gender || 'Female',
                               classId: s.classId?._id || s.classId || '',
                               armId: s.armId?._id || s.armId || '',

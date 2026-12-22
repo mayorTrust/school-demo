@@ -1,46 +1,77 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import PortalLayout from '../../../components/PortalLayout.jsx';
 import FinancePeriodBar from '../../../components/FinancePeriodBar.jsx';
+import PopupSelect from '../../../components/PopupSelect.jsx';
 import { useFinancePeriods } from '../../../hooks/useFinancePeriods.js';
 import api from '../../../services/api.js';
 import { formatNaira, formatTransport } from '../../../utils/financeHelpers.js';
 
+const TRANSPORT_OPTIONS = [
+  { value: 'none', label: 'No Transport' },
+  { value: 'one_way', label: 'One-way' },
+  { value: 'two_way', label: 'Two-way' },
+];
+
 export default function FinanceTransportation() {
   const periods = useFinancePeriods();
-  const [data, setData] = useState(null);
+  const cacheKey = `transport:${periods.sessionId || 'cur'}:${periods.termId || 'cur'}`;
+  const initial = periods.getCached(cacheKey);
+
+  const [data, setData] = useState(() => initial || null);
   const [activeTab, setActiveTab] = useState('two_way');
   const [form, setForm] = useState({
-    oneWayAmount: 0,
-    twoWayAmount: 0,
-    description: '',
+    oneWayAmount: initial?.config?.oneWayAmount ?? 0,
+    twoWayAmount: initial?.config?.twoWayAmount ?? 0,
+    description: initial?.config?.description || '',
     refreshUnpaidInvoices: true,
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initial);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const reqIdRef = useRef(0);
 
-  const loadData = useCallback(async () => {
-    if (!periods.ready) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (periods.sessionId) params.set('sessionId', periods.sessionId);
-      if (periods.termId) params.set('termId', periods.termId);
-      const res = await api.get(`/finance/transportation?${params.toString()}`);
-      setData(res.data);
-      setForm((p) => ({
-        ...p,
-        oneWayAmount: res.data.config?.oneWayAmount ?? 0,
-        twoWayAmount: res.data.config?.twoWayAmount ?? 0,
-        description: res.data.config?.description || '',
-      }));
-    } catch (e) {
-      setErr(e.response?.data?.error || 'Unable to load transportation settings.');
-    } finally {
-      setLoading(false);
-    }
-  }, [periods.ready, periods.sessionId, periods.termId]);
+  const loadData = useCallback(
+    async ({ force = false } = {}) => {
+      if (!periods.ready) return;
+      const reqId = ++reqIdRef.current;
+      const cached = !force ? periods.getCached(cacheKey) : null;
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+        setRefreshing(true);
+      } else {
+        setRefreshing(true);
+      }
+      setErr('');
+
+      try {
+        const params = new URLSearchParams();
+        if (periods.sessionId) params.set('sessionId', periods.sessionId);
+        if (periods.termId) params.set('termId', periods.termId);
+        const res = await api.get(`/finance/transportation?${params.toString()}`);
+        if (reqId !== reqIdRef.current) return;
+        setData(res.data);
+        periods.setCached(cacheKey, res.data);
+        setForm((p) => ({
+          ...p,
+          oneWayAmount: res.data.config?.oneWayAmount ?? 0,
+          twoWayAmount: res.data.config?.twoWayAmount ?? 0,
+          description: res.data.config?.description || '',
+        }));
+      } catch (e) {
+        if (reqId !== reqIdRef.current) return;
+        setErr(e.response?.data?.error || 'Unable to load transportation settings.');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [periods.ready, periods.sessionId, periods.termId, periods.dataVersion, cacheKey]
+  );
 
   useEffect(() => {
     loadData();
@@ -65,7 +96,8 @@ export default function FinanceTransportation() {
           res.refreshedInvoicesCount ? ` Refreshed ${res.refreshedInvoicesCount} unpaid/partial invoice(s).` : ''
         }`
       );
-      loadData();
+      periods.invalidateFinance();
+      loadData({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to save transportation charges.');
     } finally {
@@ -84,7 +116,8 @@ export default function FinanceTransportation() {
         refreshInvoice: true,
       });
       setMsg(`Updated student transportation to ${formatTransport(nextOpt)}.`);
-      loadData();
+      periods.invalidateFinance({ refreshMeta: true });
+      loadData({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to update student transportation.');
     }
@@ -103,6 +136,8 @@ export default function FinanceTransportation() {
           termId={periods.termId}
           onSessionChange={periods.setSessionId}
           onTermChange={periods.setTermId}
+          onRefresh={() => loadData({ force: true })}
+          refreshing={refreshing}
         />
 
         {msg && <div className="p-3 bg-emerald-50 border border-emerald-200 rounded text-sm text-emerald-800">{msg}</div>}
@@ -195,7 +230,7 @@ export default function FinanceTransportation() {
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-serif text-lg font-bold text-slate-900">Students by Transportation Option</h2>
-            <div className="inline-flex gap-1 p-1 bg-[#F3F8F4] border border-slate-200 rounded-md">
+            <div className="inline-flex flex-wrap gap-1 p-1 bg-[#F3F8F4] border border-slate-200 rounded-md">
               {[
                 { key: 'two_way', label: `Two-way (${summary.twoWayCount || 0})` },
                 { key: 'one_way', label: `One-way (${summary.oneWayCount || 0})` },
@@ -215,7 +250,7 @@ export default function FinanceTransportation() {
             </div>
           </div>
 
-          {loading ? (
+          {loading && !data ? (
             <div className="p-8 text-center text-sm text-slate-500">Loading students...</div>
           ) : list.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">
@@ -245,15 +280,16 @@ export default function FinanceTransportation() {
                         {formatNaira(s.transportCharge)}
                       </td>
                       <td className="py-3 px-6 text-right">
-                        <select
-                          value={s.transportationOption}
-                          onChange={(e) => handleStudentChange(s._id, e.target.value)}
-                          className="px-2.5 py-1 text-xs border border-slate-300 rounded bg-white"
-                        >
-                          <option value="none">No Transport</option>
-                          <option value="one_way">One-way</option>
-                          <option value="two_way">Two-way</option>
-                        </select>
+                        <div className="inline-block w-36">
+                          <PopupSelect
+                            size="sm"
+                            ariaLabel={`Change transportation for ${s.fullName}`}
+                            options={TRANSPORT_OPTIONS}
+                            value={s.transportationOption}
+                            menuMinWidth={155}
+                            onChange={(nextOpt) => handleStudentChange(s._id, nextOpt)}
+                          />
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import PortalLayout from '../../../components/PortalLayout.jsx';
 import FinancePeriodBar from '../../../components/FinancePeriodBar.jsx';
+import PopupSelect from '../../../components/PopupSelect.jsx';
 import { useFinancePeriods } from '../../../hooks/useFinancePeriods.js';
 import api from '../../../services/api.js';
 import { formatNaira, formatPaymentMethod, invoiceStatusLabel } from '../../../utils/financeHelpers.js';
@@ -15,6 +16,19 @@ const REPORT_TYPES = [
   { key: 'daily_collections', label: 'Daily Payment Collections' },
 ];
 
+const OUTSTANDING_STATUS_OPTIONS = [
+  { value: '', label: 'All Outstanding' },
+  { value: 'issued', label: 'Issued / Unpaid' },
+  { value: 'partial', label: 'Partially Paid' },
+  { value: 'paid', label: 'Paid in Full' },
+];
+
+const HISTORY_STATUS_OPTIONS = [
+  { value: '', label: 'All Transactions' },
+  { value: 'active', label: 'Confirmed Payments' },
+  { value: 'reversed', label: 'Reversed / Reversals' },
+];
+
 export default function FinanceReports() {
   const periods = useFinancePeriods();
   const [reportType, setReportType] = useState('class_revenue');
@@ -22,32 +36,59 @@ export default function FinanceReports() {
   const [statusFilter, setStatusFilter] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [reportData, setReportData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `reports:${reportType}:${periods.sessionId || 'cur'}:${periods.termId || 'cur'}:${classFilter}:${statusFilter}:${startDate}:${endDate}`;
 
-  const loadReport = useCallback(async () => {
-    if (!periods.ready) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ type: reportType });
-      if (periods.sessionId) params.set('sessionId', periods.sessionId);
-      if (periods.termId) params.set('termId', periods.termId);
-      if (classFilter) params.set('classId', classFilter);
-      if (statusFilter) params.set('status', statusFilter);
-      if (startDate) params.set('startDate', startDate);
-      if (endDate) params.set('endDate', endDate);
-      const { data } = await api.get(`/finance/reports?${params.toString()}`);
-      setReportData(data);
-    } finally {
-      setLoading(false);
-    }
-  }, [periods.ready, reportType, periods.sessionId, periods.termId, classFilter, statusFilter, startDate, endDate]);
+  const [reportData, setReportData] = useState(() => periods.getCached(cacheKey) || null);
+  const [loading, setLoading] = useState(() => !periods.getCached(cacheKey));
+  const [refreshing, setRefreshing] = useState(false);
+  const [err, setErr] = useState('');
+  const reqIdRef = useRef(0);
+
+  const loadReport = useCallback(
+    async ({ force = false } = {}) => {
+      if (!periods.ready) return;
+      const reqId = ++reqIdRef.current;
+      const cached = !force ? periods.getCached(cacheKey) : null;
+      if (cached) {
+        setReportData(cached);
+        setLoading(false);
+        setRefreshing(true);
+      } else {
+        setRefreshing(true);
+      }
+      setErr('');
+
+      try {
+        const params = new URLSearchParams({ type: reportType });
+        if (periods.sessionId) params.set('sessionId', periods.sessionId);
+        if (periods.termId) params.set('termId', periods.termId);
+        if (classFilter) params.set('classId', classFilter);
+        if (statusFilter) params.set('status', statusFilter);
+        if (startDate) params.set('startDate', startDate);
+        if (endDate) params.set('endDate', endDate);
+        const { data } = await api.get(`/finance/reports?${params.toString()}`);
+        if (reqId !== reqIdRef.current) return;
+        setReportData(data);
+        periods.setCached(cacheKey, data);
+      } catch (e) {
+        if (reqId !== reqIdRef.current) return;
+        setErr(e.response?.data?.error || 'Unable to generate financial report.');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [periods.ready, periods.sessionId, periods.termId, periods.dataVersion, reportType, classFilter, statusFilter, startDate, endDate, cacheKey]
+  );
 
   useEffect(() => {
     loadReport();
   }, [loadReport]);
 
   const rows = reportData?.rows || [];
+  const hasFilters = Boolean(classFilter || statusFilter || startDate || endDate);
 
   const handleExport = () => {
     if (rows.length === 0) return;
@@ -89,55 +130,64 @@ export default function FinanceReports() {
           onTermChange={periods.setTermId}
           onClassChange={setClassFilter}
           showClass
+          showReset={hasFilters}
+          onResetFilters={() => {
+            setClassFilter('');
+            setStatusFilter('');
+            setStartDate('');
+            setEndDate('');
+          }}
+          onRefresh={() => loadReport({ force: true })}
+          refreshing={refreshing}
+          actions={
+            <button
+              type="button"
+              disabled={rows.length === 0}
+              onClick={handleExport}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0A5C36] text-white rounded-md hover:bg-[#0E7344] disabled:opacity-50 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" /> Export Excel
+            </button>
+          }
         >
           {(reportType === 'outstanding_balances' || reportType === 'term_history') && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-            >
-              <option value="">All Statuses</option>
-              {reportType === 'outstanding_balances' ? (
-                <>
-                  <option value="issued">Issued / Unpaid</option>
-                  <option value="partial">Partially Paid</option>
-                  <option value="paid">Paid in Full</option>
-                </>
-              ) : (
-                <>
-                  <option value="active">Confirmed Payments</option>
-                  <option value="reversed">Reversed / Reversals</option>
-                </>
-              )}
-            </select>
+            <div className="w-full sm:w-auto sm:min-w-[175px] flex-1 sm:flex-initial">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+              <PopupSelect
+                ariaLabel="Filter report status"
+                options={reportType === 'outstanding_balances' ? OUTSTANDING_STATUS_OPTIONS : HISTORY_STATUS_OPTIONS}
+                value={statusFilter}
+                onChange={setStatusFilter}
+              />
+            </div>
           )}
           {(reportType === 'term_history' || reportType === 'daily_collections') && (
             <>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="px-2.5 py-2 text-xs border border-slate-300 rounded-md"
-                aria-label="Start date"
-              />
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="px-2.5 py-2 text-xs border border-slate-300 rounded-md"
-                aria-label="End date"
-              />
+              <div className="w-full sm:w-auto sm:min-w-[145px] flex-1 sm:flex-initial">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">From Date</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md min-h-[38px]"
+                  aria-label="Start date"
+                />
+              </div>
+              <div className="w-full sm:w-auto sm:min-w-[145px] flex-1 sm:flex-initial">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">To Date</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md min-h-[38px]"
+                  aria-label="End date"
+                />
+              </div>
             </>
           )}
-          <button
-            type="button"
-            disabled={rows.length === 0}
-            onClick={handleExport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-slate-300 rounded-md bg-white hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" /> Export Excel
-          </button>
         </FinancePeriodBar>
+
+        {err && <div className="p-3 bg-rose-50 border border-rose-200 rounded text-sm text-rose-800">{err}</div>}
 
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -149,7 +199,7 @@ export default function FinanceReports() {
             </span>
           </div>
 
-          {loading ? (
+          {loading && !reportData ? (
             <div className="p-8 text-center text-sm text-slate-500">Generating report...</div>
           ) : rows.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">No records match the selected filters.</div>
@@ -260,7 +310,7 @@ export default function FinanceReports() {
                   <tr>
                     <th className="py-3 px-4 font-semibold">Date &amp; Ref</th>
                     <th className="py-3 px-4 font-semibold">Student</th>
-                    <th className="py-3 px-4 font-semibold">Purpose</th>
+                    <th className="py-3 px-4 font-semibold">Reference / Note</th>
                     <th className="py-3 px-4 font-semibold">Method</th>
                     <th className="py-3 px-4 font-semibold text-right">Amount</th>
                     <th className="py-3 px-4 font-semibold">Status</th>
@@ -277,7 +327,7 @@ export default function FinanceReports() {
                         <span className="font-semibold text-slate-900">{r.studentName}</span>
                         <span className="block text-xs text-slate-500">{r.className}</span>
                       </td>
-                      <td className="py-3 px-4 text-xs">{r.purpose}</td>
+                      <td className="py-3 px-4 text-xs">{r.transactionReference || r.purpose}</td>
                       <td className="py-3 px-4 text-xs">{formatPaymentMethod(r.method)}</td>
                       <td
                         className={`py-3 px-4 text-right font-mono font-bold tabular-nums ${

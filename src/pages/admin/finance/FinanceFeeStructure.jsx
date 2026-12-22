@@ -1,23 +1,55 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Edit2, Plus, Trash2 } from 'lucide-react';
 import PortalLayout from '../../../components/PortalLayout.jsx';
 import FinancePeriodBar from '../../../components/FinancePeriodBar.jsx';
+import PopupSelect from '../../../components/PopupSelect.jsx';
+import StudentSearchSelect from '../../../components/StudentSearchSelect.jsx';
 import { useFinancePeriods } from '../../../hooks/useFinancePeriods.js';
 import api from '../../../services/api.js';
 import { formatNaira } from '../../../utils/financeHelpers.js';
 
 const EMPTY_ITEM = { name: '', description: '', category: 'tuition', amount: '' };
 
+const FEE_CATEGORIES = [
+  { value: 'tuition', label: 'Tuition' },
+  { value: 'levy', label: 'Levy' },
+  { value: 'books', label: 'Books' },
+  { value: 'uniform', label: 'Uniform' },
+  { value: 'exam', label: 'Exam Fee' },
+  { value: 'custom', label: 'Other' },
+];
+
+const ADJ_TYPES = [
+  { value: 'discount', label: 'Discount' },
+  { value: 'exemption', label: 'Exemption' },
+  { value: 'additional_charge', label: 'Additional Charge' },
+];
+
+const ADJ_SCOPES = [
+  { value: 'total', label: 'Applies to Total' },
+  { value: 'tuition', label: 'Tuition Only' },
+  { value: 'transportation', label: 'Transport Only' },
+];
+
+const ADJ_AMOUNT_TYPES = [
+  { value: 'fixed', label: 'Fixed (₦)' },
+  { value: 'percentage', label: 'Percentage (%)' },
+];
+
 export default function FinanceFeeStructure() {
   const periods = useFinancePeriods();
-  const [structures, setStructures] = useState([]);
-  const [students, setStudents] = useState([]);
-  const [adjustments, setAdjustments] = useState([]);
   const [classFilter, setClassFilter] = useState('');
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `fees:${periods.sessionId || 'cur'}:${periods.termId || 'cur'}:${classFilter}`;
+  const initial = periods.getCached(cacheKey);
+
+  const [structures, setStructures] = useState(() => initial?.structures || []);
+  const [adjustments, setAdjustments] = useState(() => initial?.adjustments || []);
+  const [loading, setLoading] = useState(() => !initial);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const reqIdRef = useRef(0);
 
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({
@@ -39,39 +71,70 @@ export default function FinanceFeeStructure() {
     reason: '',
   });
 
-  const loadData = useCallback(async () => {
-    if (!periods.ready) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (periods.sessionId) params.set('sessionId', periods.sessionId);
-      if (periods.termId) params.set('termId', periods.termId);
-      if (classFilter) params.set('classId', classFilter);
-
-      const [fsRes, stuRes, adjRes] = await Promise.all([
-        api.get(`/finance/fee-structures?${params.toString()}`),
-        api.get('/students?status=active'),
-        api.get(`/finance/adjustments?${params.toString()}`),
-      ]);
-      setStructures(fsRes.data || []);
-      setStudents(stuRes.data || []);
-      setAdjustments(adjRes.data || []);
-      if (periods.classes[0]) {
-        setForm((p) => (p.classId ? p : { ...p, classId: String(periods.classes[0]._id) }));
-      }
-      if (stuRes.data?.[0]) {
-        setAdjForm((p) => (p.studentId ? p : { ...p, studentId: String(stuRes.data[0]._id) }));
-      }
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (periods.classes[0] && !form.classId) {
+      setForm((p) => ({ ...p, classId: String(periods.classes[0]._id) }));
     }
-  }, [periods.ready, periods.sessionId, periods.termId, classFilter]);
+  }, [periods.classes, form.classId]);
+
+  useEffect(() => {
+    if (periods.students[0] && !adjForm.studentId) {
+      setAdjForm((p) => ({ ...p, studentId: String(periods.students[0]._id) }));
+    }
+  }, [periods.students, adjForm.studentId]);
+
+  const loadData = useCallback(
+    async ({ force = false } = {}) => {
+      if (!periods.ready) return;
+      const reqId = ++reqIdRef.current;
+      const cached = !force ? periods.getCached(cacheKey) : null;
+      if (cached) {
+        setStructures(cached.structures || []);
+        setAdjustments(cached.adjustments || []);
+        setLoading(false);
+        setRefreshing(true);
+      } else {
+        setRefreshing(true);
+      }
+      setErr('');
+
+      try {
+        const params = new URLSearchParams();
+        if (periods.sessionId) params.set('sessionId', periods.sessionId);
+        if (periods.termId) params.set('termId', periods.termId);
+        if (classFilter) params.set('classId', classFilter);
+
+        const [fsRes, adjRes] = await Promise.all([
+          api.get(`/finance/fee-structures?${params.toString()}`),
+          api.get(`/finance/adjustments?${params.toString()}`),
+        ]);
+        if (reqId !== reqIdRef.current) return;
+        const payload = {
+          structures: fsRes.data || [],
+          adjustments: adjRes.data || [],
+        };
+        setStructures(payload.structures);
+        setAdjustments(payload.adjustments);
+        periods.setCached(cacheKey, payload);
+      } catch (e) {
+        if (reqId !== reqIdRef.current) return;
+        setErr(e.response?.data?.error || 'Unable to load fee structures and adjustments.');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [periods.ready, periods.sessionId, periods.termId, periods.dataVersion, classFilter, cacheKey]
+  );
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
   const subtotal = form.items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const classOptions = periods.classes.map((c) => ({ value: String(c._id), label: c.name }));
 
   const updateItem = (idx, field, val) => {
     setForm((p) => {
@@ -113,7 +176,8 @@ export default function FinanceFeeStructure() {
         activateNow: false,
         items: [{ name: 'Tuition Fee', description: '', category: 'tuition', amount: '' }],
       });
-      loadData();
+      periods.invalidateFinance();
+      loadData({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to save fee structure.');
     } finally {
@@ -131,7 +195,8 @@ export default function FinanceFeeStructure() {
         refreshExistingInvoices: false,
       });
       setMsg(`Activated "${fs.title}". ${data.invoicesCount || 0} class invoice(s) ready/issued.`);
-      loadData();
+      periods.invalidateFinance();
+      loadData({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to activate fee structure.');
     } finally {
@@ -145,7 +210,8 @@ export default function FinanceFeeStructure() {
     try {
       await api.delete(`/finance/fee-structures/${id}`);
       setMsg('Draft fee structure removed.');
-      loadData();
+      periods.invalidateFinance();
+      loadData({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to delete fee structure.');
     }
@@ -166,7 +232,8 @@ export default function FinanceFeeStructure() {
       });
       setAdjForm((p) => ({ ...p, label: '', amount: '', reason: '' }));
       setMsg('Approved student fee adjustment saved and reflected on unpaid invoices.');
-      loadData();
+      periods.invalidateFinance();
+      loadData({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to save adjustment.');
     } finally {
@@ -175,9 +242,14 @@ export default function FinanceFeeStructure() {
   };
 
   const handleRevokeAdjustment = async (id) => {
-    await api.put(`/finance/adjustments/${id}/revoke`, { reason: 'Revoked by admin' });
-    setMsg('Adjustment revoked.');
-    loadData();
+    try {
+      await api.put(`/finance/adjustments/${id}/revoke`, { reason: 'Revoked by admin' });
+      setMsg('Adjustment revoked.');
+      periods.invalidateFinance();
+      loadData({ force: true });
+    } catch (e) {
+      setErr(e.response?.data?.error || 'Unable to revoke adjustment.');
+    }
   };
 
   return (
@@ -194,6 +266,10 @@ export default function FinanceFeeStructure() {
           onTermChange={periods.setTermId}
           onClassChange={setClassFilter}
           showClass
+          showReset={Boolean(classFilter)}
+          onResetFilters={() => setClassFilter('')}
+          onRefresh={() => loadData({ force: true })}
+          refreshing={refreshing}
         />
 
         {msg && <div className="p-3 bg-emerald-50 border border-emerald-200 rounded text-sm text-emerald-800">{msg}</div>}
@@ -227,17 +303,14 @@ export default function FinanceFeeStructure() {
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Class</label>
-              <select
-                required
+              <PopupSelect
+                ariaLabel="Fee structure class"
                 disabled={Boolean(editingId)}
+                options={classOptions}
                 value={form.classId}
-                onChange={(e) => setForm({ ...form, classId: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white disabled:bg-slate-100"
-              >
-                {periods.classes.map((c) => (
-                  <option key={c._id} value={c._id}>{c.name}</option>
-                ))}
-              </select>
+                placeholder="Select class"
+                onChange={(val) => setForm({ ...form, classId: val })}
+              />
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-600 mb-1">Fee Structure Title</label>
@@ -288,18 +361,14 @@ export default function FinanceFeeStructure() {
                   placeholder="Short description"
                   className="sm:col-span-3 px-3 py-2 text-sm border border-slate-300 rounded-md"
                 />
-                <select
+                <PopupSelect
+                  ariaLabel="Fee item category"
+                  options={FEE_CATEGORIES}
                   value={item.category}
-                  onChange={(e) => updateItem(idx, 'category', e.target.value)}
-                  className="sm:col-span-2 px-2.5 py-2 text-sm border border-slate-300 rounded-md bg-white"
-                >
-                  <option value="tuition">Tuition</option>
-                  <option value="levy">Levy</option>
-                  <option value="books">Books</option>
-                  <option value="uniform">Uniform</option>
-                  <option value="exam">Exam Fee</option>
-                  <option value="custom">Other</option>
-                </select>
+                  onChange={(val) => updateItem(idx, 'category', val)}
+                  className="sm:col-span-2"
+                  menuMinWidth={160}
+                />
                 <input
                   type="number"
                   required
@@ -351,13 +420,13 @@ export default function FinanceFeeStructure() {
           </div>
         </form>
 
-        {/* Existing Fee Structures (includes archived history) */}
+        {/* Existing Fee Structures */}
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
             <h2 className="font-serif text-lg font-bold text-slate-900">Configured Fee Structures</h2>
             <span className="text-xs text-slate-500">Previous versions are preserved automatically</span>
           </div>
-          {loading ? (
+          {loading && structures.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">Loading fee structures...</div>
           ) : structures.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">
@@ -461,44 +530,32 @@ export default function FinanceFeeStructure() {
           </div>
 
           <form onSubmit={handleCreateAdjustment} className="grid grid-cols-1 sm:grid-cols-6 gap-3">
-            <select
-              required
+            <StudentSearchSelect
+              students={periods.students}
               value={adjForm.studentId}
-              onChange={(e) => setAdjForm({ ...adjForm, studentId: e.target.value })}
-              className="sm:col-span-2 px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-            >
-              {students.map((s) => (
-                <option key={s._id} value={s._id}>
-                  {s.fullName} ({s.studentId} · {s.classId?.name})
-                </option>
-              ))}
-            </select>
-            <select
+              required
+              onChange={(studentId) => setAdjForm({ ...adjForm, studentId })}
+              placeholder="Search student by name or class..."
+              className="sm:col-span-2"
+            />
+            <PopupSelect
+              ariaLabel="Adjustment type"
+              options={ADJ_TYPES}
               value={adjForm.type}
-              onChange={(e) => setAdjForm({ ...adjForm, type: e.target.value })}
-              className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-            >
-              <option value="discount">Discount</option>
-              <option value="exemption">Exemption</option>
-              <option value="additional_charge">Additional Charge</option>
-            </select>
-            <select
+              onChange={(val) => setAdjForm({ ...adjForm, type: val })}
+            />
+            <PopupSelect
+              ariaLabel="Adjustment scope"
+              options={ADJ_SCOPES}
               value={adjForm.appliesTo}
-              onChange={(e) => setAdjForm({ ...adjForm, appliesTo: e.target.value })}
-              className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-            >
-              <option value="total">Applies to Total</option>
-              <option value="tuition">Tuition Only</option>
-              <option value="transportation">Transport Only</option>
-            </select>
-            <select
+              onChange={(val) => setAdjForm({ ...adjForm, appliesTo: val })}
+            />
+            <PopupSelect
+              ariaLabel="Adjustment amount type"
+              options={ADJ_AMOUNT_TYPES}
               value={adjForm.amountType}
-              onChange={(e) => setAdjForm({ ...adjForm, amountType: e.target.value })}
-              className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-            >
-              <option value="fixed">Fixed (₦)</option>
-              <option value="percentage">Percentage (%)</option>
-            </select>
+              onChange={(val) => setAdjForm({ ...adjForm, amountType: val })}
+            />
             <input
               type="number"
               required

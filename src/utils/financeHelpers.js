@@ -66,3 +66,30 @@ export function receiptStatusLabel(status) {
   };
   return map[status] || String(status || 'RECORDED').toUpperCase();
 }
+
+export function calculateAgeFromDob(dob, fallbackAge = null) {
+  if (!dob) return fallbackAge ?? null;
+  const str = String(dob).trim();
+  const ymd = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  let birthYear;
+  let birthMonth;
+  let birthDay;
+  if (ymd) {
+    birthYear = Number(ymd[1]);
+    birthMonth = Number(ymd[2]) - 1;
+    birthDay = Number(ymd[3]);
+  } else {
+    const parsed = new Date(str);
+    if (Number.isNaN(parsed.getTime())) return fallbackAge ?? null;
+    birthYear = parsed.getFullYear();
+    birthMonth = parsed.getMonth();
+    birthDay = parsed.getDate();
+  }
+  const today = new Date();
+  let age = today.getFullYear() - birthYear;
+  const m = today.getMonth() - birthMonth;
+  if (m < 0 || (m === 0 && today.getDate() < birthDay)) {
+    age--;
+  }
+  return age >= 0 && age <= 120 ? age : fallbackAge ?? null;
+}

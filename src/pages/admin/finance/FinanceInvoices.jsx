@@ -1,49 +1,92 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit2, Eye, Plus, Search, Send, Trash2 } from 'lucide-react';
 import PortalLayout from '../../../components/PortalLayout.jsx';
 import FinancePeriodBar from '../../../components/FinancePeriodBar.jsx';
 import InvoiceDocument from '../../../components/InvoiceDocument.jsx';
+import PopupSelect from '../../../components/PopupSelect.jsx';
 import { useFinancePeriods } from '../../../hooks/useFinancePeriods.js';
 import api from '../../../services/api.js';
 import { formatNaira, formatTransport, invoiceStatusBadge, invoiceStatusLabel } from '../../../utils/financeHelpers.js';
 
+const INVOICE_STATUS_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'issued', label: 'Issued / Unpaid' },
+  { value: 'partial', label: 'Partially Paid' },
+  { value: 'paid', label: 'Paid in Full' },
+];
+
 export default function FinanceInvoices() {
   const periods = useFinancePeriods();
-  const [invoices, setInvoices] = useState([]);
-  const [schoolConfig, setSchoolConfig] = useState(null);
   const [classFilter, setClassFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `invoices:${periods.sessionId || 'cur'}:${periods.termId || 'cur'}:${classFilter}:${statusFilter}:${search.trim()}`;
+  const initial = periods.getCached(cacheKey);
+
+  const [invoices, setInvoices] = useState(() => initial?.invoices || []);
+  const [schoolConfig, setSchoolConfig] = useState(() => initial?.schoolConfig || null);
+  const [loading, setLoading] = useState(() => !initial);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const reqIdRef = useRef(0);
 
   const [genClassId, setGenClassId] = useState('');
   const [previewData, setPreviewData] = useState(null);
   const [editingInv, setEditingInv] = useState(null);
 
-  const loadInvoices = useCallback(async () => {
-    if (!periods.ready) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (periods.sessionId) params.set('sessionId', periods.sessionId);
-      if (periods.termId) params.set('termId', periods.termId);
-      if (classFilter) params.set('classId', classFilter);
-      if (statusFilter) params.set('status', statusFilter);
-      if (search.trim()) params.set('search', search.trim());
-
-      const { data } = await api.get(`/finance/invoices?${params.toString()}`);
-      setInvoices(data.invoices || []);
-      setSchoolConfig(data.schoolConfig || null);
-      if (periods.classes[0]) {
-        setGenClassId((prev) => prev || String(periods.classes[0]._id));
-      }
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (periods.classes[0] && !genClassId) {
+      setGenClassId(String(periods.classes[0]._id));
     }
-  }, [periods.ready, periods.sessionId, periods.termId, classFilter, statusFilter, search]);
+  }, [periods.classes, genClassId]);
+
+  const loadInvoices = useCallback(
+    async ({ force = false } = {}) => {
+      if (!periods.ready) return;
+      const reqId = ++reqIdRef.current;
+      const cached = !force ? periods.getCached(cacheKey) : null;
+      if (cached) {
+        setInvoices(cached.invoices || []);
+        setSchoolConfig(cached.schoolConfig || null);
+        setLoading(false);
+        setRefreshing(true);
+      } else {
+        setRefreshing(true);
+      }
+      setErr('');
+
+      try {
+        const params = new URLSearchParams();
+        if (periods.sessionId) params.set('sessionId', periods.sessionId);
+        if (periods.termId) params.set('termId', periods.termId);
+        if (classFilter) params.set('classId', classFilter);
+        if (statusFilter) params.set('status', statusFilter);
+        if (search.trim()) params.set('search', search.trim());
+
+        const { data } = await api.get(`/finance/invoices?${params.toString()}`);
+        if (reqId !== reqIdRef.current) return;
+        const payload = {
+          invoices: data.invoices || [],
+          schoolConfig: data.schoolConfig || null,
+        };
+        setInvoices(payload.invoices);
+        setSchoolConfig(payload.schoolConfig);
+        periods.setCached(cacheKey, payload);
+      } catch (e) {
+        if (reqId !== reqIdRef.current) return;
+        setErr(e.response?.data?.error || 'Unable to load invoices.');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [periods.ready, periods.sessionId, periods.termId, periods.dataVersion, classFilter, statusFilter, search, cacheKey]
+  );
 
   useEffect(() => {
     loadInvoices();
@@ -67,7 +110,8 @@ export default function FinanceInvoices() {
           ? `Generated and issued ${data.count} invoice(s).`
           : `Compiled ${data.count} draft invoice(s) for review.`
       );
-      loadInvoices();
+      periods.invalidateFinance();
+      loadInvoices({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to generate invoices.');
     } finally {
@@ -76,10 +120,14 @@ export default function FinanceInvoices() {
   };
 
   const handlePreview = async (id) => {
-    const { data } = await api.get(`/finance/invoices/${id}`);
-    setPreviewData(data);
-    setEditingInv(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      const { data } = await api.get(`/finance/invoices/${id}`);
+      setPreviewData(data);
+      setEditingInv(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) {
+      setErr(e.response?.data?.error || 'Unable to load invoice details.');
+    }
   };
 
   const handleIssueOne = async (inv) => {
@@ -89,7 +137,8 @@ export default function FinanceInvoices() {
     try {
       await api.post(`/finance/invoices/${inv._id}/issue`);
       setMsg(`Invoice ${inv.invoiceNumber} issued and student notified.`);
-      loadInvoices();
+      periods.invalidateFinance();
+      loadInvoices({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to issue invoice.');
     } finally {
@@ -112,13 +161,17 @@ export default function FinanceInvoices() {
       });
       setMsg(`Invoice ${editingInv.invoiceNumber} updated.`);
       setEditingInv(null);
-      loadInvoices();
+      periods.invalidateFinance();
+      loadInvoices({ force: true });
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to update invoice.');
     } finally {
       setBusy(false);
     }
   };
+
+  const classOptions = periods.classes.map((c) => ({ value: String(c._id), label: c.name }));
+  const hasFilters = Boolean(classFilter || statusFilter || search.trim());
 
   return (
     <PortalLayout title="Student Fee Invoices" breadcrumb="School Management / Invoices">
@@ -134,32 +187,41 @@ export default function FinanceInvoices() {
           onTermChange={periods.setTermId}
           onClassChange={setClassFilter}
           showClass
+          showReset={hasFilters}
+          onResetFilters={() => {
+            setClassFilter('');
+            setStatusFilter('');
+            setSearch('');
+          }}
+          onRefresh={() => loadInvoices({ force: true })}
+          refreshing={refreshing}
         >
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-          >
-            <option value="">All Statuses</option>
-            <option value="draft">Draft</option>
-            <option value="issued">Issued / Unpaid</option>
-            <option value="partial">Partially Paid</option>
-            <option value="paid">Paid in Full</option>
-          </select>
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Invoice no. or student..."
-              className="pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md w-52"
+          <div className="w-full sm:w-auto sm:min-w-[170px] flex-1 sm:flex-initial">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Invoice Status</label>
+            <PopupSelect
+              ariaLabel="Filter by invoice status"
+              options={INVOICE_STATUS_OPTIONS}
+              value={statusFilter}
+              onChange={setStatusFilter}
             />
+          </div>
+          <div className="w-full sm:w-auto sm:min-w-[205px] flex-1 sm:flex-initial">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Search Invoice</label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Invoice no. or student..."
+                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md min-h-[38px]"
+              />
+            </div>
           </div>
         </FinancePeriodBar>
 
         {/* Generate Class Invoices Toolbar */}
-        <section className="bg-white border border-slate-200 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h2 className="font-serif text-base font-bold text-[#0A5C36]">Generate Class Term Invoices</h2>
             <p className="text-xs text-slate-500">
@@ -167,15 +229,15 @@ export default function FinanceInvoices() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={genClassId}
-              onChange={(e) => setGenClassId(e.target.value)}
-              className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-            >
-              {periods.classes.map((c) => (
-                <option key={c._id} value={c._id}>{c.name}</option>
-              ))}
-            </select>
+            <div className="w-full sm:w-44">
+              <PopupSelect
+                ariaLabel="Target class for invoice generation"
+                options={classOptions}
+                value={genClassId}
+                placeholder="Select class"
+                onChange={setGenClassId}
+              />
+            </div>
             <button
               type="button"
               disabled={busy || !genClassId}
@@ -353,7 +415,7 @@ export default function FinanceInvoices() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {loading ? (
+                {loading && invoices.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-8 text-center text-sm text-slate-500">Loading invoices...</td>
                   </tr>

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Search, X } from 'lucide-react';
 import PortalLayout from '../../../components/PortalLayout.jsx';
 import FinancePeriodBar from '../../../components/FinancePeriodBar.jsx';
+import PopupSelect from '../../../components/PopupSelect.jsx';
 import { useFinancePeriods } from '../../../hooks/useFinancePeriods.js';
 import api from '../../../services/api.js';
 import {
+  calculateAgeFromDob,
   formatNaira,
   formatPaymentMethod,
   formatTransport,
@@ -13,34 +15,68 @@ import {
   invoiceStatusLabel,
 } from '../../../utils/financeHelpers.js';
 
+const TRANSPORT_FILTER_OPTIONS = [
+  { value: '', label: 'All Transport Options' },
+  { value: 'none', label: 'No Transport' },
+  { value: 'one_way', label: 'One-way' },
+  { value: 'two_way', label: 'Two-way' },
+];
+
 export default function FinanceStudents() {
   const periods = useFinancePeriods();
-  const [students, setStudents] = useState([]);
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [transportFilter, setTransportFilter] = useState('');
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `students:${periods.sessionId || 'cur'}:${periods.termId || 'cur'}:${classFilter}:${transportFilter}:${search.trim()}`;
+
+  const [students, setStudents] = useState(() => periods.getCached(cacheKey) || []);
+  const [loading, setLoading] = useState(() => !periods.getCached(cacheKey));
+  const [refreshing, setRefreshing] = useState(false);
+  const [err, setErr] = useState('');
+  const reqIdRef = useRef(0);
 
   const [selectedProfile, setSelectedProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
 
-  const loadDirectory = useCallback(async () => {
-    if (!periods.ready) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (periods.sessionId) params.set('sessionId', periods.sessionId);
-      if (periods.termId) params.set('termId', periods.termId);
-      if (classFilter) params.set('classId', classFilter);
-      if (transportFilter) params.set('transportationOption', transportFilter);
-      if (search.trim()) params.set('search', search.trim());
+  const loadDirectory = useCallback(
+    async ({ force = false } = {}) => {
+      if (!periods.ready) return;
+      const reqId = ++reqIdRef.current;
+      const cached = !force ? periods.getCached(cacheKey) : null;
+      if (cached) {
+        setStudents(cached);
+        setLoading(false);
+        setRefreshing(true);
+      } else {
+        setRefreshing(true);
+      }
+      setErr('');
 
-      const { data } = await api.get(`/finance/students?${params.toString()}`);
-      setStudents(data.students || []);
-    } finally {
-      setLoading(false);
-    }
-  }, [periods.ready, periods.sessionId, periods.termId, classFilter, transportFilter, search]);
+      try {
+        const params = new URLSearchParams();
+        if (periods.sessionId) params.set('sessionId', periods.sessionId);
+        if (periods.termId) params.set('termId', periods.termId);
+        if (classFilter) params.set('classId', classFilter);
+        if (transportFilter) params.set('transportationOption', transportFilter);
+        if (search.trim()) params.set('search', search.trim());
+
+        const { data } = await api.get(`/finance/students?${params.toString()}`);
+        if (reqId !== reqIdRef.current) return;
+        const list = data.students || [];
+        setStudents(list);
+        periods.setCached(cacheKey, list);
+      } catch (e) {
+        if (reqId !== reqIdRef.current) return;
+        setErr(e.response?.data?.error || 'Unable to load student financial directory.');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [periods.ready, periods.sessionId, periods.termId, periods.dataVersion, classFilter, transportFilter, search, cacheKey]
+  );
 
   useEffect(() => {
     loadDirectory();
@@ -48,16 +84,22 @@ export default function FinanceStudents() {
 
   const openProfile = async (studentId) => {
     setProfileLoading(true);
+    setErr('');
     try {
       const params = new URLSearchParams();
       if (periods.sessionId) params.set('sessionId', periods.sessionId);
       if (periods.termId) params.set('termId', periods.termId);
       const { data } = await api.get(`/finance/students/${studentId}?${params.toString()}`);
       setSelectedProfile(data);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) {
+      setErr(e.response?.data?.error || 'Unable to load student profile.');
     } finally {
       setProfileLoading(false);
     }
   };
+
+  const hasFilters = Boolean(classFilter || transportFilter || search.trim());
 
   return (
     <PortalLayout title="Students Financial Directory" breadcrumb="School Management / Students">
@@ -73,28 +115,40 @@ export default function FinanceStudents() {
           onTermChange={periods.setTermId}
           onClassChange={setClassFilter}
           showClass
+          showReset={hasFilters}
+          onResetFilters={() => {
+            setClassFilter('');
+            setTransportFilter('');
+            setSearch('');
+          }}
+          onRefresh={() => loadDirectory({ force: true })}
+          refreshing={refreshing}
         >
-          <select
-            value={transportFilter}
-            onChange={(e) => setTransportFilter(e.target.value)}
-            className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-          >
-            <option value="">All Transport Options</option>
-            <option value="none">No Transport</option>
-            <option value="one_way">One-way</option>
-            <option value="two_way">Two-way</option>
-          </select>
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Name, admission no. or class..."
-              className="pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md w-60"
+          <div className="w-full sm:w-auto sm:min-w-[180px] flex-1 sm:flex-initial">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Transportation</label>
+            <PopupSelect
+              ariaLabel="Filter by transportation"
+              options={TRANSPORT_FILTER_OPTIONS}
+              value={transportFilter}
+              onChange={setTransportFilter}
             />
           </div>
+          <div className="w-full sm:w-auto sm:min-w-[220px] flex-1 sm:flex-initial">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Search Student</label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Name, admission no. or class..."
+                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md min-h-[38px]"
+              />
+            </div>
+          </div>
         </FinancePeriodBar>
+
+        {err && <div className="p-3 bg-rose-50 border border-rose-200 rounded text-sm text-rose-800">{err}</div>}
 
         {/* Student Financial Profile Panel */}
         {(selectedProfile || profileLoading) && (
@@ -113,9 +167,12 @@ export default function FinanceStudents() {
                       {selectedProfile.student.fullName}
                     </h2>
                     <p className="text-xs text-slate-600 mt-1">
-                      Age: <strong>{selectedProfile.student.age ?? '—'}</strong> · Transportation:{' '}
-                      <strong>{formatTransport(selectedProfile.student.transportationOption)}</strong> · Guardian:{' '}
-                      <strong>{selectedProfile.student.guardianName || '—'}</strong>{' '}
+                      Age:{' '}
+                      <strong>
+                        {calculateAgeFromDob(selectedProfile.student.dateOfBirth, selectedProfile.student.age) ?? '—'}
+                      </strong>{' '}
+                      · Transportation: <strong>{formatTransport(selectedProfile.student.transportationOption)}</strong> ·
+                      Guardian: <strong>{selectedProfile.student.guardianName || '—'}</strong>{' '}
                       {selectedProfile.student.guardianPhone || ''}
                     </p>
                   </div>
@@ -175,9 +232,7 @@ export default function FinanceStudents() {
                               </span>
                             </div>
                             <div className="text-right">
-                              <span className="font-mono font-bold block">
-                                Bal: {formatNaira(inv.balance)}
-                              </span>
+                              <span className="font-mono font-bold block">Bal: {formatNaira(inv.balance)}</span>
                               <span
                                 className={`inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded border ${invoiceStatusBadge(
                                   inv.status
@@ -243,7 +298,7 @@ export default function FinanceStudents() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {loading ? (
+                {loading && students.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-8 text-center text-sm text-slate-500">
                       Loading student financial directory...
@@ -261,7 +316,9 @@ export default function FinanceStudents() {
                       <td className="py-3 px-6 font-mono text-xs text-slate-600">{s.studentId}</td>
                       <td className="py-3 px-4">
                         <span className="font-semibold text-slate-900">{s.fullName}</span>
-                        <span className="block text-xs text-slate-500">Age {s.age ?? '—'}</span>
+                        <span className="block text-xs text-slate-500">
+                          Age {calculateAgeFromDob(s.dateOfBirth, s.age) ?? '—'}
+                        </span>
                       </td>
                       <td className="py-3 px-4 text-slate-700">
                         {s.classId?.name} {s.armId?.name || ''}

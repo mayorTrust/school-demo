@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useSchool } from '../../context/SchoolContext.jsx';
 import { SchoolCrest } from '../../components/BrandMark.jsx';
 import api from '../../services/api.js';
+import { calculateAgeFromDob } from '../../utils/financeHelpers.js';
 
 export default function PortalLoginPage() {
   const { user, login, registerStudent, demoLogin, bootstrapAdmin } = useAuth();
@@ -26,7 +27,7 @@ export default function PortalLoginPage() {
   const [regForm, setRegForm] = useState({
     firstName: '',
     lastName: '',
-    age: '',
+    dateOfBirth: '',
     gender: 'Female',
     classId: '',
     armId: '',
@@ -181,15 +182,20 @@ export default function PortalLoginPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Age</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Date of Birth
+                    {regForm.dateOfBirth && calculateAgeFromDob(regForm.dateOfBirth) !== null && (
+                      <span className="ml-1.5 font-mono text-[#0A5C36] font-normal">
+                        (Age {calculateAgeFromDob(regForm.dateOfBirth)})
+                      </span>
+                    )}
+                  </label>
                   <input
-                    type="number"
+                    type="date"
                     required
-                    min={4}
-                    max={35}
-                    value={regForm.age}
-                    onChange={(e) => setRegForm({ ...regForm, age: e.target.value })}
-                    placeholder="e.g. 14"
+                    max={new Date().toISOString().slice(0, 10)}
+                    value={regForm.dateOfBirth}
+                    onChange={(e) => setRegForm({ ...regForm, dateOfBirth: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
                   />
                 </div>

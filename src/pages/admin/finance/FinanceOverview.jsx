@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import PortalLayout from '../../../components/PortalLayout.jsx';
@@ -9,24 +9,53 @@ import { formatNaira, formatPaymentMethod } from '../../../utils/financeHelpers.
 
 export default function FinanceOverview() {
   const periods = useFinancePeriods();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `overview:${periods.sessionId || 'cur'}:${periods.termId || 'cur'}`;
+  const [data, setData] = useState(() => periods.getCached(cacheKey) || null);
+  const [loading, setLoading] = useState(() => !periods.getCached(cacheKey));
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const reqIdRef = useRef(0);
+
+  const loadOverview = useCallback(
+    async ({ force = false } = {}) => {
+      if (!periods.ready) return;
+      const reqId = ++reqIdRef.current;
+      const cached = !force ? periods.getCached(cacheKey) : null;
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+        setRefreshing(true);
+      } else {
+        setLoading((prev) => (data ? prev : true));
+        setRefreshing(true);
+      }
+      setError('');
+
+      try {
+        const params = new URLSearchParams();
+        if (periods.sessionId) params.set('sessionId', periods.sessionId);
+        if (periods.termId) params.set('termId', periods.termId);
+
+        const res = await api.get(`/finance/overview?${params.toString()}`);
+        if (reqId !== reqIdRef.current) return;
+        setData(res.data);
+        periods.setCached(cacheKey, res.data);
+      } catch (e) {
+        if (reqId !== reqIdRef.current) return;
+        setError(e.response?.data?.error || 'Unable to load financial overview.');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [periods.ready, periods.sessionId, periods.termId, periods.dataVersion, cacheKey]
+  );
 
   useEffect(() => {
-    if (!periods.ready) return;
-    setLoading(true);
-    setError('');
-    const params = new URLSearchParams();
-    if (periods.sessionId) params.set('sessionId', periods.sessionId);
-    if (periods.termId) params.set('termId', periods.termId);
-
-    api
-      .get(`/finance/overview?${params.toString()}`)
-      .then((res) => setData(res.data))
-      .catch((e) => setError(e.response?.data?.error || 'Unable to load financial overview.'))
-      .finally(() => setLoading(false));
-  }, [periods.ready, periods.sessionId, periods.termId]);
+    loadOverview();
+  }, [loadOverview]);
 
   const summary = data?.summary || {};
   const pct = Number(summary.collectionPercentage || 0);
@@ -43,26 +72,43 @@ export default function FinanceOverview() {
           termId={periods.termId}
           onSessionChange={periods.setSessionId}
           onTermChange={periods.setTermId}
-        >
-          <Link
-            to="/portal/admin/school/payments"
-            className="px-4 py-2 text-xs font-semibold bg-[#0A5C36] text-white rounded-md hover:bg-[#0E7344]"
-          >
-            Record Payment
-          </Link>
-          <Link
-            to="/portal/admin/school/invoices"
-            className="px-4 py-2 text-xs font-semibold border border-slate-300 text-slate-800 rounded-md hover:bg-slate-50"
-          >
-            Manage Invoices
-          </Link>
-        </FinancePeriodBar>
+          onRefresh={() => loadOverview({ force: true })}
+          refreshing={refreshing}
+          actions={
+            <>
+              <Link
+                to="/portal/admin/school/payments"
+                className="px-4 py-2 text-xs font-semibold bg-[#0A5C36] text-white rounded-md hover:bg-[#0E7344] whitespace-nowrap"
+              >
+                Record Payment
+              </Link>
+              <Link
+                to="/portal/admin/school/invoices"
+                className="px-4 py-2 text-xs font-semibold border border-slate-300 text-slate-800 rounded-md hover:bg-slate-50 whitespace-nowrap"
+              >
+                Manage Invoices
+              </Link>
+            </>
+          }
+        />
 
-        {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 rounded-md text-sm text-rose-800">{error}</div>
+        {(error || periods.metaError) && (
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-md text-sm text-rose-800 flex items-center justify-between gap-3">
+            <span>{error || periods.metaError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                periods.reloadMetadata();
+                loadOverview({ force: true });
+              }}
+              className="px-3 py-1 text-xs font-semibold bg-white border border-rose-300 rounded hover:bg-rose-100 shrink-0"
+            >
+              Retry
+            </button>
+          </div>
         )}
 
-        {loading ? (
+        {loading && !data ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="h-28 bg-white border border-slate-200 rounded-lg animate-pulse" />
@@ -84,9 +130,7 @@ export default function FinanceOverview() {
                 <p className="font-mono text-xl font-bold text-[#0A5C36] mt-2 tabular-nums">
                   {formatNaira(summary.totalCollected)}
                 </p>
-                <p className="text-xs text-slate-500 mt-1">
-                  Net of reversals
-                </p>
+                <p className="text-xs text-slate-500 mt-1">Net of reversals</p>
               </div>
 
               <div className="bg-white border border-slate-200 rounded-lg p-5">
@@ -110,9 +154,7 @@ export default function FinanceOverview() {
               <div className="bg-white border border-slate-200 rounded-lg p-5">
                 <p className="text-xs text-slate-500">Collection Rate</p>
                 <p className="font-mono text-2xl font-bold text-[#0A5C36] mt-2 tabular-nums">{pct}%</p>
-                <p className="text-xs text-slate-500 mt-1">
-                  {summary.statusCounts?.paid || 0} fully paid
-                </p>
+                <p className="text-xs text-slate-500 mt-1">{summary.statusCounts?.paid || 0} fully paid</p>
               </div>
             </section>
 
