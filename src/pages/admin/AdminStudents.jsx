@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Edit2, Plus, Search } from 'lucide-react';
 import PortalLayout from '../../components/PortalLayout.jsx';
 import api from '../../services/api.js';
+
+const TRANSPORT_LABELS = {
+  none: 'No Transport',
+  one_way: 'One-way',
+  two_way: 'Two-way',
+};
 
 export default function AdminStudents() {
   const [students, setStudents] = useState([]);
@@ -13,14 +19,18 @@ export default function AdminStudents() {
   const [promoteClassId, setPromoteClassId] = useState('');
 
   const [showAdd, setShowAdd] = useState(false);
+  const [editingStudent, setEditingStudent] = useState(null);
   const [form, setForm] = useState({
-    fullName: '',
+    firstName: '',
+    lastName: '',
     email: '',
     password: '',
     studentId: '',
+    age: '',
     gender: 'Female',
     classId: '',
     armId: '',
+    transportationOption: 'none',
     guardianName: '',
     guardianPhone: '',
   });
@@ -54,11 +64,36 @@ export default function AdminStudents() {
     try {
       await api.post('/students', form);
       setShowAdd(false);
-      setForm((p) => ({ ...p, fullName: '', email: '', password: '', studentId: '' }));
+      setForm((p) => ({ ...p, firstName: '', lastName: '', email: '', password: '', studentId: '', age: '', transportationOption: 'none' }));
       setMsg('Student registered successfully.');
       loadData();
     } catch (e) {
       setErr(e.response?.data?.error || 'Unable to register student');
+    }
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingStudent) return;
+    setMsg('');
+    setErr('');
+    try {
+      await api.put(`/students/${editingStudent._id}`, {
+        firstName: editingStudent.firstName,
+        lastName: editingStudent.lastName,
+        age: editingStudent.age,
+        gender: editingStudent.gender,
+        classId: editingStudent.classId,
+        armId: editingStudent.armId || null,
+        transportationOption: editingStudent.transportationOption,
+        guardianName: editingStudent.guardianName,
+        guardianPhone: editingStudent.guardianPhone,
+      });
+      setEditingStudent(null);
+      setMsg('Student details updated.');
+      loadData();
+    } catch (e) {
+      setErr(e.response?.data?.error || 'Unable to update student');
     }
   };
 
@@ -121,13 +156,21 @@ export default function AdminStudents() {
         {showAdd && (
           <form onSubmit={handleRegister} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
             <h2 className="font-serif text-lg font-bold text-[#0A5C36]">Register New Student</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <input
                 type="text"
                 required
-                value={form.fullName}
-                onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                placeholder="Full Name"
+                value={form.firstName}
+                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                placeholder="First Name"
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+              <input
+                type="text"
+                required
+                value={form.lastName}
+                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                placeholder="Last Name"
                 className="px-3 py-2 text-sm border border-slate-300 rounded-md"
               />
               <input
@@ -149,7 +192,7 @@ export default function AdminStudents() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
               <input
                 type="text"
                 value={form.studentId}
@@ -157,9 +200,18 @@ export default function AdminStudents() {
                 placeholder="Student ID (auto if blank)"
                 className="px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
               />
+              <input
+                type="number"
+                min={4}
+                max={35}
+                value={form.age}
+                onChange={(e) => setForm({ ...form, age: e.target.value })}
+                placeholder="Age"
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
               <select
                 value={form.classId}
-                onChange={(e) => setForm({ ...form, classId: e.target.value })}
+                onChange={(e) => setForm({ ...form, classId: e.target.value, armId: '' })}
                 className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
               >
                 {classes.map((c) => (
@@ -179,6 +231,18 @@ export default function AdminStudents() {
                   ))}
               </select>
               <select
+                value={form.transportationOption}
+                onChange={(e) => setForm({ ...form, transportationOption: e.target.value })}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+              >
+                <option value="none">No Transport</option>
+                <option value="one_way">One-way Transport</option>
+                <option value="two_way">Two-way Transport</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <select
                 value={form.gender}
                 onChange={(e) => setForm({ ...form, gender: e.target.value })}
                 className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
@@ -186,9 +250,6 @@ export default function AdminStudents() {
                 <option value="Female">Female</option>
                 <option value="Male">Male</option>
               </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <input
                 type="text"
                 value={form.guardianName}
@@ -212,6 +273,100 @@ export default function AdminStudents() {
               <button
                 type="button"
                 onClick={() => setShowAdd(false)}
+                className="px-4 py-2 text-sm border border-slate-300 rounded-md"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {editingStudent && (
+          <form onSubmit={handleSaveEdit} className="bg-white border border-[#0A5C36] rounded-lg p-6 space-y-4">
+            <h2 className="font-serif text-lg font-bold text-[#0A5C36]">
+              Edit Student Details — {editingStudent.studentId}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <input
+                type="text"
+                required
+                value={editingStudent.firstName}
+                onChange={(e) => setEditingStudent({ ...editingStudent, firstName: e.target.value })}
+                placeholder="First Name"
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+              <input
+                type="text"
+                required
+                value={editingStudent.lastName}
+                onChange={(e) => setEditingStudent({ ...editingStudent, lastName: e.target.value })}
+                placeholder="Last Name"
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+              <input
+                type="number"
+                min={4}
+                max={35}
+                value={editingStudent.age}
+                onChange={(e) => setEditingStudent({ ...editingStudent, age: e.target.value })}
+                placeholder="Age"
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+              <select
+                value={editingStudent.gender}
+                onChange={(e) => setEditingStudent({ ...editingStudent, gender: e.target.value })}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+              >
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <select
+                value={editingStudent.classId}
+                onChange={(e) => setEditingStudent({ ...editingStudent, classId: e.target.value, armId: '' })}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+              >
+                {classes.map((c) => (
+                  <option key={c._id} value={c._id}>{c.name}</option>
+                ))}
+              </select>
+              <select
+                value={editingStudent.armId}
+                onChange={(e) => setEditingStudent({ ...editingStudent, armId: e.target.value })}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+              >
+                <option value="">No Arm</option>
+                {arms
+                  .filter((a) => String(a.classId) === String(editingStudent.classId))
+                  .map((a) => (
+                    <option key={a._id} value={a._id}>Arm {a.name}</option>
+                  ))}
+              </select>
+              <select
+                value={editingStudent.transportationOption}
+                onChange={(e) => setEditingStudent({ ...editingStudent, transportationOption: e.target.value })}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+              >
+                <option value="none">No Transport</option>
+                <option value="one_way">One-way Transport</option>
+                <option value="two_way">Two-way Transport</option>
+              </select>
+              <input
+                type="tel"
+                value={editingStudent.guardianPhone}
+                onChange={(e) => setEditingStudent({ ...editingStudent, guardianPhone: e.target.value })}
+                placeholder="Guardian Phone"
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button type="submit" className="px-5 py-2 text-sm font-semibold bg-[#0A5C36] text-white rounded-md">
+                Save Changes
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingStudent(null)}
                 className="px-4 py-2 text-sm border border-slate-300 rounded-md"
               >
                 Cancel
@@ -253,8 +408,9 @@ export default function AdminStudents() {
                   <th className="py-3 px-4 font-semibold">Student ID</th>
                   <th className="py-3 px-4 font-semibold">Full Name</th>
                   <th className="py-3 px-4 font-semibold">Class &amp; Arm</th>
+                  <th className="py-3 px-4 font-semibold">Age / Transport</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-6 font-semibold text-right">Manage Status</th>
+                  <th className="py-3 px-6 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -282,8 +438,35 @@ export default function AdminStudents() {
                       <td className="py-3 px-4 text-slate-700">
                         {s.classId?.name} {s.armId?.name || ''}
                       </td>
+                      <td className="py-3 px-4 text-xs text-slate-600">
+                        <span className="font-mono">{s.age ?? '—'}</span> ·{' '}
+                        <span>{TRANSPORT_LABELS[s.transportationOption] || 'No Transport'}</span>
+                      </td>
                       <td className="py-3 px-4 capitalize text-xs font-semibold">{s.status}</td>
-                      <td className="py-3 px-6 text-right">
+                      <td className="py-3 px-6 text-right space-x-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const parts = (s.fullName || '').trim().split(/\s+/);
+                            setShowAdd(false);
+                            setEditingStudent({
+                              _id: s._id,
+                              studentId: s.studentId,
+                              firstName: s.firstName || parts[0] || '',
+                              lastName: s.lastName || parts.slice(1).join(' ') || '',
+                              age: s.age ?? '',
+                              gender: s.gender || 'Female',
+                              classId: s.classId?._id || s.classId || '',
+                              armId: s.armId?._id || s.armId || '',
+                              transportationOption: s.transportationOption || 'none',
+                              guardianName: s.guardianName || '',
+                              guardianPhone: s.guardianPhone || '',
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold border border-slate-300 rounded hover:bg-slate-50"
+                        >
+                          <Edit2 className="w-3 h-3" /> Edit
+                        </button>
                         <select
                           value={s.status}
                           onChange={(e) => handleStatusChange(s._id, e.target.value)}

@@ -22,6 +22,7 @@ import teacherRoutes from './server/routes/teacherRoutes.js';
 import parentRoutes from './server/routes/parentRoutes.js';
 import attendanceRoutes from './server/routes/attendanceRoutes.js';
 import adminRoutes from './server/routes/adminRoutes.js';
+import financeRoutes from './server/routes/financeRoutes.js';
 import {
   announcementRouter,
   classRouter,
@@ -70,6 +71,11 @@ if (!env.IS_PROD) {
 const allowedOrigins = [
   'https://mayortrust.github.io',
   'http://localhost:3000',
+  `http://localhost:${env.PORT}`,
+  'http://127.0.0.1:3000',
+  `http://127.0.0.1:${env.PORT}`,
+  'http://0.0.0.0:3000',
+  `http://0.0.0.0:${env.PORT}`,
 ];
 
 app.use(
@@ -163,6 +169,7 @@ app.use(
   app.use('/api/announcements', announcementRouter);
   app.use('/api/notifications', notificationRouter);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/finance', financeRoutes);
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -172,6 +179,11 @@ app.use(
   app.use('/api', (err, _req, res, _next) => {
     console.error('API Error:', err.message);
     res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+  });
+
+  // Redirect bare root to the configured app base path so React Router matches immediately
+  app.get('/', (_req, res) => {
+    res.redirect(302, '/school-demo/');
   });
 
   // Vite dev middleware or production static build
@@ -184,6 +196,7 @@ app.use(
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    app.use('/school-demo', express.static(distPath));
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

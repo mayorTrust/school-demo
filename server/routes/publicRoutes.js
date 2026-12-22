@@ -4,6 +4,7 @@ import {
   AcademicSession,
   AdmissionApplication,
   Announcement,
+  ClassArm,
   ClassModel,
   ContactInquiry,
   Student,
@@ -20,10 +21,11 @@ const router = express.Router();
 
 router.get('/overview', async (_req, res) => {
   try {
-    const [config, classes, subjects, announcements, currentSession, currentTerm, studentCount, teacherCount] =
+    const [config, classes, arms, subjects, announcements, currentSession, currentTerm, studentCount, teacherCount] =
       await Promise.all([
         getSchoolConfigDoc(),
         ClassModel.find().sort({ order: 1 }).lean(),
+        ClassArm.find().lean(),
         Subject.find().sort({ name: 1 }).lean(),
         Announcement.find({ isPublic: true }).sort({ isPinned: -1, createdAt: -1 }).limit(12).lean(),
         AcademicSession.findOne({ isCurrent: true }).lean(),
@@ -35,6 +37,7 @@ router.get('/overview', async (_req, res) => {
     res.json({
       config,
       classes,
+      arms,
       subjects,
       announcements,
       currentSession,

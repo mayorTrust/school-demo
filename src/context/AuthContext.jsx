@@ -29,10 +29,13 @@ export function AuthProvider({ children }) {
         socketRef.current = null;
       }
       if (!token) return;
-      const socket = io('https://crestview-academy-api.onrender.com', {
-  auth: { token },
-  transports: ['websocket', 'polling'],
-});
+      const socketUrl = import.meta.env.DEV
+        ? window.location.origin
+        : 'https://crestview-academy-api.onrender.com';
+      const socket = io(socketUrl, {
+        auth: { token },
+        transports: ['websocket', 'polling'],
+      });
       socket.on('notification:new', (notif) => {
         setNotifications((prev) => {
           if (prev.some((n) => String(n._id) === String(notif._id))) return prev;
@@ -82,6 +85,12 @@ export function AuthProvider({ children }) {
 
   const login = async (identifier, password) => {
     const { data } = await api.post('/auth/login', { identifier, password });
+    applySession(data);
+    return data;
+  };
+
+  const registerStudent = async (payload) => {
+    const { data } = await api.post('/auth/register-student', payload);
     applySession(data);
     return data;
   };
@@ -136,6 +145,7 @@ export function AuthProvider({ children }) {
         notifications,
         unreadCount,
         login,
+        registerStudent,
         demoLogin,
         bootstrapAdmin,
         logout,

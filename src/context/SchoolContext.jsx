@@ -41,6 +41,7 @@ export function SchoolProvider({ children }) {
         overview,
         config,
         classes: overview?.classes || [],
+        arms: overview?.arms || [],
         subjects: overview?.subjects || [],
         announcements: overview?.announcements || [],
         currentSession: overview?.currentSession || null,

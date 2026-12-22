@@ -107,9 +107,9 @@ export function resolveParentStudentId(parentProfile, requestedStudentId) {
 export function setSessionCookie(res, token) {
   res.cookie('crv_session', token, {
     httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    partitioned: true,
+    secure: env.IS_PROD,
+    sameSite: env.IS_PROD ? 'none' : 'lax',
+    ...(env.IS_PROD ? { partitioned: true } : {}),
     maxAge: 12 * 60 * 60 * 1000,
     path: '/',
   });
@@ -118,9 +118,9 @@ export function setSessionCookie(res, token) {
 export function clearSessionCookie(res) {
   res.clearCookie('crv_session', {
     httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    partitioned: true,
+    secure: env.IS_PROD,
+    sameSite: env.IS_PROD ? 'none' : 'lax',
+    ...(env.IS_PROD ? { partitioned: true } : {}),
     path: '/',
   });
 }

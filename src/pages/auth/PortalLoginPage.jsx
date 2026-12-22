@@ -7,8 +7,8 @@ import { SchoolCrest } from '../../components/BrandMark.jsx';
 import api from '../../services/api.js';
 
 export default function PortalLoginPage() {
-  const { user, login, demoLogin, bootstrapAdmin } = useAuth();
-  const { config } = useSchool();
+  const { user, login, registerStudent, demoLogin, bootstrapAdmin } = useAuth();
+  const { config, classes, arms } = useSchool();
   const navigate = useNavigate();
 
   const [identifier, setIdentifier] = useState('');
@@ -21,7 +21,21 @@ export default function PortalLoginPage() {
     demoSandboxEnabled: false,
   });
   const [showClaimForm, setShowClaimForm] = useState(false);
+  const [showRegisterForm, setShowRegisterForm] = useState(false);
   const [claimForm, setClaimForm] = useState({ fullName: '', email: '', password: '' });
+  const [regForm, setRegForm] = useState({
+    firstName: '',
+    lastName: '',
+    age: '',
+    gender: 'Female',
+    classId: '',
+    armId: '',
+    transportationOption: 'none',
+    email: '',
+    password: '',
+    guardianName: '',
+    guardianPhone: '',
+  });
 
   useEffect(() => {
     if (user) {
@@ -40,6 +54,12 @@ export default function PortalLoginPage() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (classes.length > 0 && !regForm.classId) {
+      setRegForm((p) => ({ ...p, classId: String(classes[0]._id) }));
+    }
+  }, [classes, regForm.classId]);
 
   const redirectByRole = (role) => {
     if (role === 'admin') navigate('/portal/admin');
@@ -89,6 +109,20 @@ export default function PortalLoginPage() {
     }
   };
 
+  const handleRegisterStudent = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      const data = await registerStudent(regForm);
+      redirectByRole(data.user.role);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Unable to complete student registration');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F3F8F4] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full mx-auto space-y-6">
@@ -108,7 +142,162 @@ export default function PortalLoginPage() {
             <div className="p-3 text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-md">{error}</div>
           )}
 
-          {showClaimForm && !bootstrapStatus.adminClaimed ? (
+          {showRegisterForm ? (
+            <form onSubmit={handleRegisterStudent} className="space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif text-lg font-bold text-[#0A5C36]">Student Registration</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRegisterForm(false);
+                    setError('');
+                  }}
+                  className="text-xs font-medium text-slate-500 hover:text-slate-900"
+                >
+                  Back to Login
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">First Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={regForm.firstName}
+                    onChange={(e) => setRegForm({ ...regForm, firstName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Last Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={regForm.lastName}
+                    onChange={(e) => setRegForm({ ...regForm, lastName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Age</label>
+                  <input
+                    type="number"
+                    required
+                    min={4}
+                    max={35}
+                    value={regForm.age}
+                    onChange={(e) => setRegForm({ ...regForm, age: e.target.value })}
+                    placeholder="e.g. 14"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
+                  <select
+                    value={regForm.gender}
+                    onChange={(e) => setRegForm({ ...regForm, gender: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Class</label>
+                  <select
+                    required
+                    value={regForm.classId}
+                    onChange={(e) => setRegForm({ ...regForm, classId: e.target.value, armId: '' })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                  >
+                    {classes.length === 0 && <option value="">Loading classes...</option>}
+                    {classes.map((c) => (
+                      <option key={c._id} value={c._id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Arm (Optional)</label>
+                  <select
+                    value={regForm.armId}
+                    onChange={(e) => setRegForm({ ...regForm, armId: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="">Default / Unassigned</option>
+                    {arms
+                      .filter((a) => String(a.classId) === String(regForm.classId))
+                      .map((a) => (
+                        <option key={a._id} value={a._id}>Arm {a.name}</option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Transportation Option</label>
+                <select
+                  value={regForm.transportationOption}
+                  onChange={(e) => setRegForm({ ...regForm, transportationOption: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="none">No Transport</option>
+                  <option value="one_way">One-way School Bus</option>
+                  <option value="two_way">Two-way School Bus</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Student Email</label>
+                <input
+                  type="email"
+                  required
+                  value={regForm.email}
+                  onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Password (min. 8 characters)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={regForm.password}
+                  onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Guardian Name</label>
+                  <input
+                    type="text"
+                    value={regForm.guardianName}
+                    onChange={(e) => setRegForm({ ...regForm, guardianName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Guardian Phone</label>
+                  <input
+                    type="tel"
+                    value={regForm.guardianPhone}
+                    onChange={(e) => setRegForm({ ...regForm, guardianPhone: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={submitting || !regForm.classId}
+                className="w-full py-2.5 rounded-md bg-[#0A5C36] hover:bg-[#0E7344] text-white text-sm font-semibold disabled:opacity-60"
+              >
+                {submitting ? 'Creating Account...' : 'Register Student Account'}
+              </button>
+            </form>
+          ) : showClaimForm && !bootstrapStatus.adminClaimed ? (
             <form onSubmit={handleClaimAdmin} className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-serif text-lg font-bold text-[#0A5C36]">First-Run Administrator Setup</h2>
@@ -197,17 +386,31 @@ export default function PortalLoginPage() {
                 {submitting ? 'Signing In...' : 'Sign In to Portal'}
               </button>
 
-              {!bootstrapStatus.adminClaimed && (
-                <div className="pt-2 text-center">
+              <div className="pt-2 text-center space-y-1.5">
+                <div>
                   <button
                     type="button"
-                    onClick={() => setShowClaimForm(true)}
-                    className="text-xs font-semibold text-[#0B7A4B] hover:underline"
+                    onClick={() => {
+                      setShowRegisterForm(true);
+                      setError('');
+                    }}
+                    className="text-xs font-semibold text-[#0A5C36] hover:underline"
                   >
-                    First-run setup: Initialize Administrator Account
+                    New student? Create a student account &rarr;
                   </button>
                 </div>
-              )}
+                {!bootstrapStatus.adminClaimed && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowClaimForm(true)}
+                      className="text-xs font-semibold text-[#0B7A4B] hover:underline"
+                    >
+                      First-run setup: Initialize Administrator Account
+                    </button>
+                  </div>
+                )}
+              </div>
             </form>
           )}
 

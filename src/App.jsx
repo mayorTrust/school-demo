@@ -18,6 +18,7 @@ import StudentSubjects from './pages/student/StudentSubjects.jsx';
 import StudentAttendance from './pages/student/StudentAttendance.jsx';
 import StudentResults from './pages/student/StudentResults.jsx';
 import StudentReportCards from './pages/student/StudentReportCards.jsx';
+import StudentFinances from './pages/student/StudentFinances.jsx';
 import StudentExams from './pages/student/StudentExams.jsx';
 import StudentExamRunner from './pages/student/StudentExamRunner.jsx';
 import StudentAssignments from './pages/student/StudentAssignments.jsx';
@@ -38,6 +39,15 @@ import AdminAcademics from './pages/admin/AdminAcademics.jsx';
 import AdminResultsAndReports from './pages/admin/AdminResultsAndReports.jsx';
 import AdminAdmissions from './pages/admin/AdminAdmissions.jsx';
 import AdminSettings from './pages/admin/AdminSettings.jsx';
+
+import FinanceOverview from './pages/admin/finance/FinanceOverview.jsx';
+import FinanceFeeStructure from './pages/admin/finance/FinanceFeeStructure.jsx';
+import FinanceTransportation from './pages/admin/finance/FinanceTransportation.jsx';
+import FinanceStudents from './pages/admin/finance/FinanceStudents.jsx';
+import FinancePayments from './pages/admin/finance/FinancePayments.jsx';
+import FinanceInvoices from './pages/admin/finance/FinanceInvoices.jsx';
+import FinanceReceipts from './pages/admin/finance/FinanceReceipts.jsx';
+import FinanceReports from './pages/admin/finance/FinanceReports.jsx';
 
 import ParentDashboard from './pages/parent/ParentDashboard.jsx';
 import ParentAttendance from './pages/parent/ParentAttendance.jsx';
@@ -78,8 +88,9 @@ function RoleRoute({ allowedRoles, children }) {
 }
 
 export default function App() {
+  const routerBasename = window.location.pathname.startsWith('/school-demo') ? '/school-demo' : '/';
   return (
-    <BrowserRouter basename="/school-demo">
+    <BrowserRouter basename={routerBasename}>
       <SchoolProvider>
         <AuthProvider>
           <Routes>
@@ -141,6 +152,14 @@ export default function App() {
               element={
                 <RoleRoute allowedRoles={['student']}>
                   <StudentReportCards />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/student/finances"
+              element={
+                <RoleRoute allowedRoles={['student']}>
+                  <StudentFinances />
                 </RoleRoute>
               }
             />
@@ -289,6 +308,72 @@ export default function App() {
               element={
                 <RoleRoute allowedRoles={['admin']}>
                   <AdminSettings />
+                </RoleRoute>
+              }
+            />
+
+            {/* School Management & Financial Management */}
+            <Route
+              path="/portal/admin/school/overview"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinanceOverview />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/school/fees"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinanceFeeStructure />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/school/transportation"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinanceTransportation />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/school/students"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinanceStudents />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/school/payments"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinancePayments />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/school/invoices"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinanceInvoices />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/school/receipts"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinanceReceipts />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/school/reports"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinanceReports />
                 </RoleRoute>
               }
             />

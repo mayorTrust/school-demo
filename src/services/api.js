@@ -10,8 +10,12 @@ export function getAuthToken() {
   return inMemoryToken;
 }
 
+const API_BASE_URL = import.meta.env.DEV
+  ? '/api'
+  : 'https://crestview-academy-api.onrender.com/api';
+
 const api = axios.create({
-  baseURL: 'https://crestview-academy-api.onrender.com/api',
+  baseURL: API_BASE_URL,
   withCredentials: true,
   headers: {
     'X-Requested-With': 'XMLHttpRequest',

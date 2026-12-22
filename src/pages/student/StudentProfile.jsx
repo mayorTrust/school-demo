@@ -5,10 +5,17 @@ import api from '../../services/api.js';
 
 export default function StudentProfile() {
   const { user, profile, refreshUser } = useAuth();
+  const derivedParts = (user?.fullName || '').trim().split(/\s+/);
   const [form, setForm] = useState({
     fullName: user?.fullName || '',
+    firstName: profile?.firstName || derivedParts[0] || '',
+    lastName: profile?.lastName || derivedParts.slice(1).join(' ') || '',
+    age: profile?.age ?? '',
+    transportationOption: profile?.transportationOption || 'none',
     phone: user?.phone || '',
     address: profile?.address || '',
+    guardianName: profile?.guardianName || '',
+    guardianPhone: profile?.guardianPhone || '',
   });
   const [avatarFile, setAvatarFile] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -24,7 +31,17 @@ export default function StudentProfile() {
     setMsg('');
     try {
       const fd = new FormData();
-      fd.append('fullName', form.fullName);
+      if (user?.role === 'student') {
+        fd.append('firstName', form.firstName);
+        fd.append('lastName', form.lastName);
+        fd.append('fullName', `${form.firstName} ${form.lastName}`.trim() || form.fullName);
+        if (form.age !== '' && form.age !== null) fd.append('age', String(form.age));
+        fd.append('transportationOption', form.transportationOption);
+        fd.append('guardianName', form.guardianName);
+        fd.append('guardianPhone', form.guardianPhone);
+      } else {
+        fd.append('fullName', form.fullName);
+      }
       fd.append('phone', form.phone);
       fd.append('address', form.address);
       if (avatarFile) fd.append('avatar', avatarFile);
@@ -93,6 +110,20 @@ export default function StudentProfile() {
                 <dt className="text-xs text-slate-500">Current Term</dt>
                 <dd className="font-semibold text-slate-900 mt-0.5">{profile.currentTermId?.name || 'First Term'}</dd>
               </div>
+              <div>
+                <dt className="text-xs text-slate-500">Age</dt>
+                <dd className="font-mono text-slate-900 mt-0.5">{profile.age ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">Transportation</dt>
+                <dd className="font-semibold text-slate-900 mt-0.5">
+                  {profile.transportationOption === 'one_way'
+                    ? 'One-way'
+                    : profile.transportationOption === 'two_way'
+                    ? 'Two-way'
+                    : 'No Transport'}
+                </dd>
+              </div>
               <div className="col-span-2">
                 <dt className="text-xs text-slate-500">Guardian Contact</dt>
                 <dd className="text-slate-900 mt-0.5">
@@ -137,27 +168,102 @@ export default function StudentProfile() {
             <h3 className="font-serif text-lg font-bold text-slate-900">Edit Personal Information</h3>
             {msg && <p className="text-xs font-medium text-emerald-700 bg-emerald-50 p-2.5 rounded">{msg}</p>}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={form.fullName}
-                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-                />
+            {user?.role === 'student' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">First Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.firstName}
+                    onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Last Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.lastName}
+                    onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Age</label>
+                  <input
+                    type="number"
+                    min={4}
+                    max={35}
+                    value={form.age}
+                    onChange={(e) => setForm({ ...form, age: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Transportation Option</label>
+                  <select
+                    value={form.transportationOption}
+                    onChange={(e) => setForm({ ...form, transportationOption: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="none">No Transport</option>
+                    <option value="one_way">One-way School Bus</option>
+                    <option value="two_way">Two-way School Bus</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Guardian Name</label>
+                  <input
+                    type="text"
+                    value={form.guardianName}
+                    onChange={(e) => setForm({ ...form, guardianName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Guardian Phone</label>
+                  <input
+                    type="tel"
+                    value={form.guardianPhone}
+                    onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
+                  <input
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
-                <input
-                  type="tel"
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-                />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.fullName}
+                    onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
+                  <input
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             {(user?.role === 'student' || user?.role === 'parent') && (
               <div>
