@@ -1252,7 +1252,7 @@ router.get('/receipts/:id', authenticate, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.get('/reports', authenticate, authorize('admin'), async (req, res) => {
   try {
-    const { type = 'class_revenue', sessionId, termId, classId, status, startDate, endDate } = req.query;
+    const { type = 'class_revenue', sessionId, termId, classId, status, startDate, endDate, search } = req.query;
     const { session, term } = await resolvePeriod(sessionId, termId);
 
     const invQuery = { status: { $ne: 'void' } };
@@ -1306,6 +1306,7 @@ router.get('/reports', authenticate, authorize('admin'), async (req, res) => {
     }
 
     if (type === 'outstanding_balances') {
+      const q = String(search || '').trim().toLowerCase();
       let rows = issuedInvoices
         .filter((i) => (status ? i.status === status : Number(i.balance || 0) > 0))
         .map((i) => ({
@@ -1320,6 +1321,15 @@ router.get('/reports', authenticate, authorize('admin'), async (req, res) => {
           status: i.status,
           dueDate: i.dueDate || '',
         }))
+        .filter((r) => {
+          if (!q) return true;
+          return (
+            String(r.studentName || '').toLowerCase().includes(q) ||
+            String(r.studentId || '').toLowerCase().includes(q) ||
+            String(r.invoiceNumber || '').toLowerCase().includes(q) ||
+            String(r.className || '').toLowerCase().includes(q)
+          );
+        })
         .sort((a, b) => b.balance - a.balance);
       return res.json({ type, session, term, rows });
     }

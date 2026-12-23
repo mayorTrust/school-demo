@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Search, X } from 'lucide-react';
 import PortalLayout from '../../../components/PortalLayout.jsx';
 import FinancePeriodBar from '../../../components/FinancePeriodBar.jsx';
 import PopupSelect from '../../../components/PopupSelect.jsx';
@@ -34,6 +34,7 @@ export default function FinanceReports() {
   const [reportType, setReportType] = useState('class_revenue');
   const [classFilter, setClassFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const cacheKey = `reports:${reportType}:${periods.sessionId || 'cur'}:${periods.termId || 'cur'}:${classFilter}:${statusFilter}:${startDate}:${endDate}`;
@@ -87,8 +88,21 @@ export default function FinanceReports() {
     loadReport();
   }, [loadReport]);
 
-  const rows = reportData?.rows || [];
-  const hasFilters = Boolean(classFilter || statusFilter || startDate || endDate);
+  const rawRows = reportData?.rows || [];
+  const rows = useMemo(() => {
+    if (reportType !== 'outstanding_balances') return rawRows;
+    const q = search.trim().toLowerCase();
+    if (!q) return rawRows;
+    return rawRows.filter(
+      (r) =>
+        String(r.studentName || '').toLowerCase().includes(q) ||
+        String(r.studentId || '').toLowerCase().includes(q) ||
+        String(r.invoiceNumber || '').toLowerCase().includes(q) ||
+        String(r.className || '').toLowerCase().includes(q)
+    );
+  }, [rawRows, reportType, search]);
+
+  const hasFilters = Boolean(classFilter || statusFilter || startDate || endDate || search.trim());
 
   const handleExport = () => {
     if (rows.length === 0) return;
@@ -107,6 +121,7 @@ export default function FinanceReports() {
               onClick={() => {
                 setReportType(rt.key);
                 setStatusFilter('');
+                setSearch('');
               }}
               className={`px-3.5 py-2 text-xs font-semibold rounded-md border transition-colors ${
                 reportType === rt.key
@@ -134,6 +149,7 @@ export default function FinanceReports() {
           onResetFilters={() => {
             setClassFilter('');
             setStatusFilter('');
+            setSearch('');
             setStartDate('');
             setEndDate('');
           }}
@@ -159,6 +175,32 @@ export default function FinanceReports() {
                 value={statusFilter}
                 onChange={setStatusFilter}
               />
+            </div>
+          )}
+          {reportType === 'outstanding_balances' && (
+            <div className="w-full sm:w-auto sm:min-w-[220px] flex-1 sm:flex-initial">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Search Student</label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Student name, ID or invoice..."
+                  aria-label="Search students with outstanding balances"
+                  className="w-full pl-9 pr-8 py-2 text-sm border border-slate-300 rounded-md min-h-[38px]"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
           )}
           {(reportType === 'term_history' || reportType === 'daily_collections') && (
@@ -190,10 +232,17 @@ export default function FinanceReports() {
         {err && <div className="p-3 bg-rose-50 border border-rose-200 rounded text-sm text-rose-800">{err}</div>}
 
         <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-            <h2 className="font-serif text-lg font-bold text-[#0A5C36]">
-              {REPORT_TYPES.find((r) => r.key === reportType)?.label}
-            </h2>
+          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="font-serif text-lg font-bold text-[#0A5C36]">
+                {REPORT_TYPES.find((r) => r.key === reportType)?.label}
+              </h2>
+              {reportType === 'outstanding_balances' && rawRows.length > 0 && (
+                <span className="text-xs font-mono text-slate-500">
+                  ({search.trim() ? `${rows.length} of ${rawRows.length}` : rows.length})
+                </span>
+              )}
+            </div>
             <span className="text-xs text-slate-500 font-mono">
               {reportData?.session?.name || ''} · {reportData?.term?.name || ''}
             </span>
