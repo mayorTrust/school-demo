@@ -24,8 +24,10 @@ import { calculateAttendanceSummary } from '../services/gradingService.js';
 import { logAudit } from '../services/auditService.js';
 import {
   computeAgeFromDob,
+  createOrRefreshStudentInvoice,
   deriveStudentNames,
   maybeGenerateInvoiceForNewStudent,
+  normalizeEnrollmentType,
   normalizeTransportOption,
   roundMoney,
   withComputedAge,
@@ -144,17 +146,28 @@ router.get('/', authenticate, authorize('admin', 'teacher'), async (req, res) =>
       .sort({ fullName: 1 })
       .lean();
 
+    students = students.map((s) => ({
+      ...withComputedAge(s),
+      enrollmentType: normalizeEnrollmentType(s.enrollmentType),
+    }));
+
+    if (req.query.enrollmentType) {
+      const targetType = normalizeEnrollmentType(req.query.enrollmentType);
+      students = students.filter((s) => s.enrollmentType === targetType);
+    }
+
     if (req.query.search) {
       const q = String(req.query.search).toLowerCase();
       students = students.filter(
         (s) =>
           s.fullName.toLowerCase().includes(q) ||
           s.studentId.toLowerCase().includes(q) ||
-          s.email.toLowerCase().includes(q)
+          s.email.toLowerCase().includes(q) ||
+          (s.classId?.name || '').toLowerCase().includes(q)
       );
     }
 
-    res.json(students.map(withComputedAge));
+    res.json(students);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -204,6 +217,7 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
       classId,
       armId,
       transportationOption,
+      enrollmentType,
       admissionDate,
       address,
       guardianName,
@@ -249,6 +263,7 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
       sessionId: currentSession?._id || null,
       currentTermId: currentTerm?._id || null,
       transportationOption: normalizeTransportOption(transportationOption),
+      enrollmentType: normalizeEnrollmentType(enrollmentType),
       admissionDate: admissionDate || new Date().toISOString().slice(0, 10),
       address: address || '',
       guardianName: guardianName || '',
@@ -276,11 +291,12 @@ router.post('/', authenticate, authorize('admin'), async (req, res) => {
       action: 'REGISTER_STUDENT',
       resource: 'Student',
       resourceId: student._id,
-      details: `${student.fullName} (${student.studentId})${generatedInvoice ? ` · Invoice ${generatedInvoice.invoiceNumber}` : ''}`,
+      details: `${student.fullName} (${student.studentId}) [${student.enrollmentType}]${generatedInvoice ? ` · Invoice ${generatedInvoice.invoiceNumber}` : ''}`,
       req,
     });
 
-    res.status(201).json(student);
+    const plainStudent = typeof student.toObject === 'function' ? student.toObject() : student;
+    res.status(201).json({ ...plainStudent, generatedInvoice: generatedInvoice || null });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -300,6 +316,7 @@ router.put('/:id', authenticate, authorize('admin'), async (req, res) => {
       'sessionId',
       'currentTermId',
       'transportationOption',
+      'enrollmentType',
       'address',
       'guardianName',
       'guardianPhone',
@@ -327,6 +344,9 @@ router.put('/:id', authenticate, authorize('admin'), async (req, res) => {
     if (updates.transportationOption !== undefined) {
       updates.transportationOption = normalizeTransportOption(updates.transportationOption);
     }
+    if (updates.enrollmentType !== undefined) {
+      updates.enrollmentType = normalizeEnrollmentType(updates.enrollmentType);
+    }
 
     const updated = await Student.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true });
     if (!updated) return res.status(404).json({ error: 'Student not found' });
@@ -336,6 +356,38 @@ router.put('/:id', authenticate, authorize('admin'), async (req, res) => {
       if (updates.fullName) userUpdates.fullName = updates.fullName;
       if (updates.status) userUpdates.isActive = updates.status === 'active';
       await User.findByIdAndUpdate(updated.userId, { $set: userUpdates });
+    }
+
+    if (
+      (updates.enrollmentType !== undefined ||
+        updates.classId !== undefined ||
+        updates.transportationOption !== undefined) &&
+      req.body.refreshInvoice !== false
+    ) {
+      const currentSession = await AcademicSession.findOne({ isCurrent: true }).lean();
+      const currentTerm = await Term.findOne({ isCurrent: true }).lean();
+      const targetSessionId = req.body.sessionId || updated.sessionId || currentSession?._id;
+      const targetTermId = req.body.termId || updated.currentTermId || currentTerm?._id;
+      if (targetSessionId && targetTermId) {
+        const existingInv = await Invoice.findOne({
+          studentId: updated._id,
+          sessionId: targetSessionId,
+          termId: targetTermId,
+          status: { $in: ['draft', 'issued', 'partial'] },
+        }).lean();
+        if (existingInv) {
+          await createOrRefreshStudentInvoice({
+            studentId: updated._id,
+            sessionId: targetSessionId,
+            termId: targetTermId,
+            issueNow: existingInv.status !== 'draft',
+            allowUpdateIssued: true,
+            adminUser: req.user,
+            req,
+            notifyStudent: false,
+          }).catch(() => {});
+        }
+      }
     }
 
     await logAudit({

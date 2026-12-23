@@ -42,6 +42,7 @@ import AdminAdmissions from './pages/admin/AdminAdmissions.jsx';
 import AdminSettings from './pages/admin/AdminSettings.jsx';
 
 import FinanceOverview from './pages/admin/finance/FinanceOverview.jsx';
+import FinanceStudentRegistration from './pages/admin/finance/FinanceStudentRegistration.jsx';
 import FinanceFeeStructure from './pages/admin/finance/FinanceFeeStructure.jsx';
 import FinanceTransportation from './pages/admin/finance/FinanceTransportation.jsx';
 import FinanceStudents from './pages/admin/finance/FinanceStudents.jsx';
@@ -320,6 +321,14 @@ export default function App() {
               element={
                 <RoleRoute allowedRoles={['admin']}>
                   <FinanceOverview />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/portal/admin/school/registration"
+              element={
+                <RoleRoute allowedRoles={['admin']}>
+                  <FinanceStudentRegistration />
                 </RoleRoute>
               }
             />

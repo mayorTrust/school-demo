@@ -265,7 +265,6 @@ export function downloadReceiptPDF(receipt, schoolConfig) {
     startY: 85,
     head: [['Description', 'Amount']],
     body: [
-      [`Payment Purpose: ${receipt.purpose || 'School Fees'}`, pdfNaira(receipt.currentPayment)],
       ['Amount Expected', pdfNaira(receipt.amountExpected)],
       ['Previous Payments', pdfNaira(receipt.previousPayments)],
       ['Current Payment Received', pdfNaira(receipt.currentPayment)],

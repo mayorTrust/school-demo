@@ -6,7 +6,14 @@ import InvoiceDocument from '../../../components/InvoiceDocument.jsx';
 import PopupSelect from '../../../components/PopupSelect.jsx';
 import { useFinancePeriods } from '../../../hooks/useFinancePeriods.js';
 import api from '../../../services/api.js';
-import { formatNaira, formatTransport, invoiceStatusBadge, invoiceStatusLabel } from '../../../utils/financeHelpers.js';
+import {
+  enrollmentTypeBadge,
+  formatEnrollmentType,
+  formatNaira,
+  formatTransport,
+  invoiceStatusBadge,
+  invoiceStatusLabel,
+} from '../../../utils/financeHelpers.js';
 
 const INVOICE_STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
@@ -318,34 +325,26 @@ export default function FinanceInvoices() {
                     type="text"
                     required
                     value={item.description}
+                    placeholder="Fee name"
                     onChange={(e) => {
                       const next = [...editingInv.lineItems];
                       next[idx] = { ...next[idx], description: e.target.value };
                       setEditingInv({ ...editingInv, lineItems: next });
                     }}
-                    className="sm:col-span-6 px-3 py-1.5 text-sm border border-slate-300 rounded"
-                  />
-                  <input
-                    type="text"
-                    value={item.category || 'custom'}
-                    onChange={(e) => {
-                      const next = [...editingInv.lineItems];
-                      next[idx] = { ...next[idx], category: e.target.value };
-                      setEditingInv({ ...editingInv, lineItems: next });
-                    }}
-                    className="sm:col-span-3 px-3 py-1.5 text-sm border border-slate-300 rounded"
+                    className="sm:col-span-8 px-3 py-1.5 text-sm border border-slate-300 rounded"
                   />
                   <input
                     type="number"
                     min={0}
                     step="0.01"
                     value={item.amount}
+                    placeholder="Amount (₦)"
                     onChange={(e) => {
                       const next = [...editingInv.lineItems];
                       next[idx] = { ...next[idx], amount: e.target.value };
                       setEditingInv({ ...editingInv, lineItems: next });
                     }}
-                    className="sm:col-span-2 px-3 py-1.5 text-sm font-mono text-right border border-slate-300 rounded"
+                    className="sm:col-span-3 px-3 py-1.5 text-sm font-mono text-right border border-slate-300 rounded"
                   />
                   <button
                     type="button"
@@ -355,6 +354,7 @@ export default function FinanceInvoices() {
                         lineItems: editingInv.lineItems.filter((_, i) => i !== idx),
                       })
                     }
+                    title="Remove fee"
                     className="sm:col-span-1 text-slate-400 hover:text-rose-700 flex justify-center items-center"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -430,7 +430,18 @@ export default function FinanceInvoices() {
                     <tr key={inv._id}>
                       <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900">{inv.invoiceNumber}</td>
                       <td className="py-3 px-4">
-                        <span className="font-semibold text-slate-900">{inv.snapshotStudentName}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-900">{inv.snapshotStudentName}</span>
+                          {inv.studentType && (
+                            <span
+                              className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border ${enrollmentTypeBadge(
+                                inv.studentType
+                              )}`}
+                            >
+                              {formatEnrollmentType(inv.studentType)}
+                            </span>
+                          )}
+                        </div>
                         <span className="block font-mono text-xs text-slate-500">{inv.snapshotStudentId}</span>
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-700">

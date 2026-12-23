@@ -3,7 +3,12 @@ import { Edit2, Plus, Search } from 'lucide-react';
 import PortalLayout from '../../components/PortalLayout.jsx';
 import { useFinance } from '../../context/FinanceContext.jsx';
 import api from '../../services/api.js';
-import { calculateAgeFromDob } from '../../utils/financeHelpers.js';
+import {
+  calculateAgeFromDob,
+  enrollmentTypeBadge,
+  formatEnrollmentType,
+  normalizeEnrollmentType,
+} from '../../utils/financeHelpers.js';
 
 const TRANSPORT_LABELS = {
   none: 'No Transport',
@@ -34,6 +39,7 @@ export default function AdminStudents() {
     classId: '',
     armId: '',
     transportationOption: 'none',
+    enrollmentType: 'preexisting',
     guardianName: '',
     guardianPhone: '',
   });
@@ -67,7 +73,7 @@ export default function AdminStudents() {
     try {
       await api.post('/students', form);
       setShowAdd(false);
-      setForm((p) => ({ ...p, firstName: '', lastName: '', email: '', password: '', studentId: '', dateOfBirth: '', transportationOption: 'none' }));
+      setForm((p) => ({ ...p, firstName: '', lastName: '', email: '', password: '', studentId: '', dateOfBirth: '', transportationOption: 'none', enrollmentType: 'preexisting' }));
       setMsg('Student registered successfully.');
       invalidateFinance({ refreshMeta: true });
       loadData();
@@ -90,6 +96,7 @@ export default function AdminStudents() {
         classId: editingStudent.classId,
         armId: editingStudent.armId || null,
         transportationOption: editingStudent.transportationOption,
+        enrollmentType: editingStudent.enrollmentType,
         guardianName: editingStudent.guardianName,
         guardianPhone: editingStudent.guardianPhone,
       });
@@ -254,7 +261,15 @@ export default function AdminStudents() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <select
+                value={form.enrollmentType}
+                onChange={(e) => setForm({ ...form, enrollmentType: e.target.value })}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+              >
+                <option value="preexisting">Preexisting Student</option>
+                <option value="newly_enrolled">Newly Enrolled Student</option>
+              </select>
               <select
                 value={form.gender}
                 onChange={(e) => setForm({ ...form, gender: e.target.value })}
@@ -342,7 +357,15 @@ export default function AdminStudents() {
                 <option value="Male">Male</option>
               </select>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
+              <select
+                value={editingStudent.enrollmentType}
+                onChange={(e) => setEditingStudent({ ...editingStudent, enrollmentType: e.target.value })}
+                className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+              >
+                <option value="preexisting">Preexisting Student</option>
+                <option value="newly_enrolled">Newly Enrolled Student</option>
+              </select>
               <select
                 value={editingStudent.classId}
                 onChange={(e) => setEditingStudent({ ...editingStudent, classId: e.target.value, armId: '' })}
@@ -453,7 +476,16 @@ export default function AdminStudents() {
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-slate-600">{s.studentId}</td>
                       <td className="py-3 px-4">
-                        <span className="font-semibold text-slate-900">{s.fullName}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-900">{s.fullName}</span>
+                          <span
+                            className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border ${enrollmentTypeBadge(
+                              s.enrollmentType
+                            )}`}
+                          >
+                            {formatEnrollmentType(s.enrollmentType)}
+                          </span>
+                        </div>
                         <span className="block text-xs text-slate-500">{s.email}</span>
                       </td>
                       <td className="py-3 px-4 text-slate-700">
@@ -482,6 +514,7 @@ export default function AdminStudents() {
                               classId: s.classId?._id || s.classId || '',
                               armId: s.armId?._id || s.armId || '',
                               transportationOption: s.transportationOption || 'none',
+                              enrollmentType: normalizeEnrollmentType(s.enrollmentType),
                               guardianName: s.guardianName || '',
                               guardianPhone: s.guardianPhone || '',
                             });

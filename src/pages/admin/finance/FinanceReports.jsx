@@ -327,7 +327,7 @@ export default function FinanceReports() {
                         <span className="font-semibold text-slate-900">{r.studentName}</span>
                         <span className="block text-xs text-slate-500">{r.className}</span>
                       </td>
-                      <td className="py-3 px-4 text-xs">{r.transactionReference || r.purpose}</td>
+                      <td className="py-3 px-4 text-xs">{r.transactionReference || '—'}</td>
                       <td className="py-3 px-4 text-xs">{formatPaymentMethod(r.method)}</td>
                       <td
                         className={`py-3 px-4 text-right font-mono font-bold tabular-nums ${

@@ -91,7 +91,7 @@ export default function ReceiptDocument({ receipt, schoolConfig }) {
         </div>
 
         <div className="px-6 py-6 space-y-5">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
             <div>
               <p className="text-xs text-slate-500">Payment Date</p>
               <p className="font-mono font-semibold text-slate-900 mt-0.5">{receipt.paymentDate || '—'}</p>
@@ -99,10 +99,6 @@ export default function ReceiptDocument({ receipt, schoolConfig }) {
             <div>
               <p className="text-xs text-slate-500">Payment Method</p>
               <p className="font-semibold text-slate-900 mt-0.5">{formatPaymentMethod(receipt.paymentMethod)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-500">Payment Purpose</p>
-              <p className="font-semibold text-slate-900 mt-0.5">{receipt.purpose || '—'}</p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Transaction / Invoice Ref.</p>

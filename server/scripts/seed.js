@@ -1614,14 +1614,14 @@ async function ensureDemoFinance(ctx, people) {
     { upsert: true, new: true }
   );
 
-  // 2. Fee Structures
+  // 2. Fee Structures (Preexisting: Exam Fees, CA Fee, Tuition Fees; Newly Enrolled: Uniform, Textbooks, Notebooks, Registration Levy, Tuition)
   const activeFeeSpecs = [
-    { className: 'JSS 1', tuition: 118000, levy: 15000, books: 22000, exam: 8000, uniform: 18000 },
-    { className: 'JSS 2', tuition: 120000, levy: 15000, books: 22000, exam: 8000, uniform: 0 },
-    { className: 'JSS 3', tuition: 125000, levy: 15000, books: 25000, exam: 18000, uniform: 0 },
-    { className: 'SSS 1', tuition: 140000, levy: 15000, books: 28000, exam: 12000, uniform: 20000 },
-    { className: 'SSS 2', tuition: 145000, levy: 15000, books: 28000, exam: 12000, uniform: 0 },
-    { className: 'SSS 3', tuition: 155000, levy: 15000, books: 30000, exam: 35000, uniform: 0 },
+    { className: 'JSS 1', tuition: 118000, exam: 8000, ca: 5000, uniform: 18000, textbooks: 16000, notebooks: 6000, regLevy: 15000 },
+    { className: 'JSS 2', tuition: 120000, exam: 8000, ca: 5000, uniform: 18000, textbooks: 16000, notebooks: 6000, regLevy: 15000 },
+    { className: 'JSS 3', tuition: 125000, exam: 18000, ca: 6000, uniform: 18000, textbooks: 18000, notebooks: 7000, regLevy: 15000 },
+    { className: 'SSS 1', tuition: 140000, exam: 12000, ca: 6000, uniform: 20000, textbooks: 20000, notebooks: 8000, regLevy: 15000 },
+    { className: 'SSS 2', tuition: 145000, exam: 12000, ca: 6000, uniform: 20000, textbooks: 20000, notebooks: 8000, regLevy: 15000 },
+    { className: 'SSS 3', tuition: 155000, exam: 35000, ca: 7000, uniform: 20000, textbooks: 22000, notebooks: 8000, regLevy: 15000 },
   ];
 
   const currentStructures = {};
@@ -1631,24 +1631,22 @@ async function ensureDemoFinance(ctx, people) {
       classId: cls._id,
       sessionId: currentSession._id,
       termId: currentTerm._id,
+      studentType: 'preexisting',
       status: 'active',
     }).lean();
     if (!fs) {
       const items = [
-        { id: crypto.randomUUID(), name: 'Tuition Fee', description: `${cls.name} termly tuition`, category: 'tuition', amount: spec.tuition },
-        { id: crypto.randomUUID(), name: 'Development Levy', description: 'Campus facilities & maintenance', category: 'levy', amount: spec.levy },
-        { id: crypto.randomUUID(), name: 'Textbooks & Workbook Pack', description: 'Core subjects term materials', category: 'books', amount: spec.books },
-        { id: crypto.randomUUID(), name: 'Examination & CBT Fee', description: 'Mid-term & terminal examinations', category: 'exam', amount: spec.exam },
+        { id: crypto.randomUUID(), name: 'Exam Fees', description: '', category: 'exam', amount: spec.exam },
+        { id: crypto.randomUUID(), name: 'CA Fee', description: '', category: 'ca', amount: spec.ca },
+        { id: crypto.randomUUID(), name: 'Tuition Fees', description: '', category: 'tuition', amount: spec.tuition },
       ];
-      if (spec.uniform > 0) {
-        items.push({ id: crypto.randomUUID(), name: 'Uniform & Sports Wear Pack', description: 'Entry-class school & PE kit', category: 'uniform', amount: spec.uniform });
-      }
       const subtotal = items.reduce((s, i) => s + i.amount, 0);
       fs = await FeeStructure.create({
         classId: cls._id,
         sessionId: currentSession._id,
         termId: currentTerm._id,
-        title: `${cls.name} ${currentTerm.name} Standard Fees`,
+        studentType: 'preexisting',
+        title: `${cls.name} ${currentTerm.name} Preexisting Fees`,
         items,
         subtotal,
         status: 'active',
@@ -1662,34 +1660,70 @@ async function ensureDemoFinance(ctx, people) {
       });
     }
     currentStructures[spec.className] = fs;
+
+    const existingNewFs = await FeeStructure.findOne({
+      classId: cls._id,
+      sessionId: currentSession._id,
+      termId: currentTerm._id,
+      studentType: 'newly_enrolled',
+      status: 'active',
+    }).lean();
+    if (!existingNewFs) {
+      const newItems = [
+        { id: crypto.randomUUID(), name: 'Uniform Fee', description: '', category: 'uniform', amount: spec.uniform },
+        { id: crypto.randomUUID(), name: 'Textbooks Fee', description: '', category: 'textbooks', amount: spec.textbooks },
+        { id: crypto.randomUUID(), name: 'Notebooks Fee', description: '', category: 'notebooks', amount: spec.notebooks },
+        { id: crypto.randomUUID(), name: 'Registration Levy', description: '', category: 'registration_levy', amount: spec.regLevy },
+        { id: crypto.randomUUID(), name: 'Tuition Fee', description: '', category: 'tuition', amount: spec.tuition },
+      ];
+      const newSubtotal = newItems.reduce((s, i) => s + i.amount, 0);
+      await FeeStructure.create({
+        classId: cls._id,
+        sessionId: currentSession._id,
+        termId: currentTerm._id,
+        studentType: 'newly_enrolled',
+        title: `${cls.name} ${currentTerm.name} Newly Enrolled Fees`,
+        items: newItems,
+        subtotal: newSubtotal,
+        status: 'active',
+        version: 1,
+        dueDate: '2026-10-30',
+        notes: 'Payable via bank transfer, POS, cheque, or school bursary office.',
+        activatedAt: new Date().toISOString(),
+        activatedBy: adminUser?._id || null,
+        createdBy: adminUser?._id || null,
+        updatedBy: adminUser?._id || null,
+      });
+    }
   }
 
   // Historical active fee structures for SSS 2 & JSS 2 (2025/2026 Third Term)
   const prevStructures = {};
   for (const spec of [
-    { className: 'JSS 2', tuition: 110000, levy: 12000, books: 18000, exam: 7000 },
-    { className: 'SSS 2', tuition: 132000, levy: 12000, books: 24000, exam: 10000 },
+    { className: 'JSS 2', tuition: 110000, ca: 4500, exam: 7000 },
+    { className: 'SSS 2', tuition: 132000, ca: 5500, exam: 10000 },
   ]) {
     const cls = classes[spec.className];
     let fs = await FeeStructure.findOne({
       classId: cls._id,
       sessionId: prevSession._id,
       termId: prevTerm._id,
+      studentType: 'preexisting',
       status: 'active',
     }).lean();
     if (!fs) {
       const items = [
-        { id: crypto.randomUUID(), name: 'Tuition Fee', description: `${cls.name} termly tuition`, category: 'tuition', amount: spec.tuition },
-        { id: crypto.randomUUID(), name: 'Development Levy', description: 'Campus facilities & maintenance', category: 'levy', amount: spec.levy },
-        { id: crypto.randomUUID(), name: 'Textbooks & Workbook Pack', description: 'Core subjects term materials', category: 'books', amount: spec.books },
-        { id: crypto.randomUUID(), name: 'Examination Fee', description: 'Terminal examinations', category: 'exam', amount: spec.exam },
+        { id: crypto.randomUUID(), name: 'Exam Fees', description: '', category: 'exam', amount: spec.exam },
+        { id: crypto.randomUUID(), name: 'CA Fee', description: '', category: 'ca', amount: spec.ca },
+        { id: crypto.randomUUID(), name: 'Tuition Fees', description: '', category: 'tuition', amount: spec.tuition },
       ];
       const subtotal = items.reduce((s, i) => s + i.amount, 0);
       fs = await FeeStructure.create({
         classId: cls._id,
         sessionId: prevSession._id,
         termId: prevTerm._id,
-        title: `${cls.name} ${prevTerm.name} Standard Fees (2025/2026)`,
+        studentType: 'preexisting',
+        title: `${cls.name} ${prevTerm.name} Preexisting Fees (2025/2026)`,
         items,
         subtotal,
         status: 'active',
@@ -1712,15 +1746,16 @@ async function ensureDemoFinance(ctx, people) {
     if (!exists) {
       const isSenior = className === 'SSS 1';
       const items = [
-        { id: crypto.randomUUID(), name: 'Tuition Fee', description: `${cls.name} Second Term tuition`, category: 'tuition', amount: isSenior ? 140000 : 118000 },
-        { id: crypto.randomUUID(), name: 'Development Levy', description: 'Campus maintenance & ICT upgrade', category: 'levy', amount: 15000 },
-        { id: crypto.randomUUID(), name: 'Examination & CBT Fee', description: 'Mid-term & terminal examinations', category: 'exam', amount: isSenior ? 12000 : 8000 },
+        { id: crypto.randomUUID(), name: 'Exam Fees', description: '', category: 'exam', amount: isSenior ? 12000 : 8000 },
+        { id: crypto.randomUUID(), name: 'CA Fee', description: '', category: 'ca', amount: isSenior ? 6000 : 5000 },
+        { id: crypto.randomUUID(), name: 'Tuition Fees', description: '', category: 'tuition', amount: isSenior ? 140000 : 118000 },
       ];
       await FeeStructure.create({
         classId: cls._id,
         sessionId: currentSession._id,
         termId: nextTerm._id,
-        title: `${cls.name} ${nextTerm.name} Draft Fees`,
+        studentType: 'preexisting',
+        title: `${cls.name} ${nextTerm.name} Preexisting Draft Fees`,
         items,
         subtotal: items.reduce((s, i) => s + i.amount, 0),
         status: 'draft',

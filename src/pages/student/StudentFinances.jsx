@@ -204,7 +204,7 @@ export default function StudentFinances() {
                   <thead className="bg-[#F3F8F4] border-b border-slate-200 text-xs text-slate-500">
                     <tr>
                       <th className="py-3 px-6 font-semibold">Date &amp; Ref</th>
-                      <th className="py-3 px-4 font-semibold">Purpose</th>
+                      <th className="py-3 px-4 font-semibold">Transaction Ref</th>
                       <th className="py-3 px-4 font-semibold">Method</th>
                       <th className="py-3 px-4 font-semibold text-right">Amount</th>
                       <th className="py-3 px-6 font-semibold">Status</th>
@@ -217,7 +217,7 @@ export default function StudentFinances() {
                           <span className="font-semibold block text-slate-900">{p.paymentReference}</span>
                           <span className="text-slate-500">{p.paymentDate}</span>
                         </td>
-                        <td className="py-3 px-4">{p.purpose}</td>
+                        <td className="py-3 px-4 font-mono text-xs text-slate-600">{p.transactionReference || p.description || '—'}</td>
                         <td className="py-3 px-4 text-xs text-slate-700">{formatPaymentMethod(p.paymentMethod)}</td>
                         <td
                           className={`py-3 px-4 text-right font-mono font-bold tabular-nums ${
@@ -246,7 +246,7 @@ export default function StudentFinances() {
                   <thead className="bg-[#F3F8F4] border-b border-slate-200 text-xs text-slate-500">
                     <tr>
                       <th className="py-3 px-6 font-semibold">Receipt No.</th>
-                      <th className="py-3 px-4 font-semibold">Purpose &amp; Date</th>
+                      <th className="py-3 px-4 font-semibold">Invoice &amp; Date</th>
                       <th className="py-3 px-4 font-semibold text-right">Amount Paid</th>
                       <th className="py-3 px-4 font-semibold text-right">Balance After</th>
                       <th className="py-3 px-4 font-semibold">Status</th>
@@ -258,7 +258,7 @@ export default function StudentFinances() {
                       <tr key={r._id}>
                         <td className="py-3 px-6 font-mono text-xs font-semibold text-slate-900">{r.receiptNumber}</td>
                         <td className="py-3 px-4 text-xs">
-                          <span className="font-medium text-slate-900 block">{r.purpose}</span>
+                          <span className="font-medium text-slate-900 block">{r.invoiceNumber || 'Direct Payment'}</span>
                           <span className="font-mono text-slate-500">{r.paymentDate}</span>
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-[#0A5C36] tabular-nums">

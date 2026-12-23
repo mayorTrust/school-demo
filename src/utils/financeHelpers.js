@@ -14,6 +14,41 @@ export function formatTransport(option) {
   return 'No Transport';
 }
 
+export function normalizeEnrollmentType(val) {
+  const v = String(val || 'preexisting').toLowerCase().trim();
+  if (v === 'newly_enrolled' || v === 'newly-enrolled' || v === 'newly enrolled' || v === 'new') {
+    return 'newly_enrolled';
+  }
+  return 'preexisting';
+}
+
+export function formatEnrollmentType(type) {
+  return normalizeEnrollmentType(type) === 'newly_enrolled' ? 'Newly Enrolled' : 'Preexisting';
+}
+
+export function enrollmentTypeBadge(type) {
+  return normalizeEnrollmentType(type) === 'newly_enrolled'
+    ? 'bg-amber-50 text-amber-800 border-amber-200'
+    : 'bg-emerald-50 text-emerald-800 border-emerald-200';
+}
+
+export function getDefaultFeeItems(studentType = 'preexisting') {
+  if (normalizeEnrollmentType(studentType) === 'newly_enrolled') {
+    return [
+      { name: 'Uniform Fee', amount: '' },
+      { name: 'Textbooks Fee', amount: '' },
+      { name: 'Notebooks Fee', amount: '' },
+      { name: 'Registration Levy', amount: '' },
+      { name: 'Tuition Fee', amount: '' },
+    ];
+  }
+  return [
+    { name: 'Exam Fees', amount: '' },
+    { name: 'CA Fee', amount: '' },
+    { name: 'Tuition Fees', amount: '' },
+  ];
+}
+
 export function formatPaymentMethod(method) {
   const map = {
     cash: 'Cash',

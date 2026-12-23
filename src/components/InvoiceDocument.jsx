@@ -1,6 +1,13 @@
 import { Download, Printer } from 'lucide-react';
 import { SchoolCrest } from './BrandMark.jsx';
-import { formatNaira, formatTransport, invoiceStatusBadge, invoiceStatusLabel } from '../utils/financeHelpers.js';
+import {
+  enrollmentTypeBadge,
+  formatEnrollmentType,
+  formatNaira,
+  formatTransport,
+  invoiceStatusBadge,
+  invoiceStatusLabel,
+} from '../utils/financeHelpers.js';
 import { downloadInvoicePDF } from '../utils/pdfFinance.js';
 
 export default function InvoiceDocument({ invoice, schoolConfig, payments = [] }) {
@@ -70,7 +77,18 @@ export default function InvoiceDocument({ invoice, schoolConfig, payments = [] }
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 px-6 py-5 bg-[#F3F8F4] border-b border-slate-200 text-sm">
           <div>
             <p className="text-xs text-slate-500">Student Name</p>
-            <p className="font-semibold text-slate-900 mt-0.5">{studentName}</p>
+            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+              <p className="font-semibold text-slate-900">{studentName}</p>
+              {invoice.studentType && (
+                <span
+                  className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border ${enrollmentTypeBadge(
+                    invoice.studentType
+                  )}`}
+                >
+                  {formatEnrollmentType(invoice.studentType)}
+                </span>
+              )}
+            </div>
           </div>
           <div>
             <p className="text-xs text-slate-500">Admission Number</p>

@@ -32,6 +32,36 @@ export function normalizeTransportOption(opt) {
   return 'none';
 }
 
+export function normalizeEnrollmentType(val) {
+  const v = String(val || 'preexisting').toLowerCase().trim();
+  if (
+    v === 'newly_enrolled' ||
+    v === 'newly-enrolled' ||
+    v === 'newly enrolled' ||
+    v === 'new'
+  ) {
+    return 'newly_enrolled';
+  }
+  return 'preexisting';
+}
+
+export async function findActiveFeeStructure({ classId, sessionId, termId, studentType = 'preexisting' }) {
+  if (!classId || !sessionId || !termId) return null;
+  const targetType = normalizeEnrollmentType(studentType);
+  const candidates = await FeeStructure.find({
+    classId,
+    sessionId,
+    termId,
+    status: 'active',
+  })
+    .sort({ version: -1, createdAt: -1 })
+    .lean();
+
+  return (
+    candidates.find((fs) => normalizeEnrollmentType(fs.studentType) === targetType) || null
+  );
+}
+
 export function formatTransportLabel(opt) {
   const norm = normalizeTransportOption(opt);
   if (norm === 'one_way') return 'One-way';
@@ -325,14 +355,19 @@ export async function createOrRefreshStudentInvoice({
   const { session, term } = await resolvePeriod(sessionId, termId);
   if (!session || !term) throw new Error('Active academic session and term are required');
 
+  const studentEnrollmentType = normalizeEnrollmentType(student.enrollmentType);
+  const targetType = feeStructure
+    ? normalizeEnrollmentType(feeStructure.studentType)
+    : studentEnrollmentType;
+
   const activeStructure =
     feeStructure ||
-    (await FeeStructure.findOne({
+    (await findActiveFeeStructure({
       classId: student.classId,
       sessionId: session._id,
       termId: term._id,
-      status: 'active',
-    }).lean());
+      studentType: targetType,
+    }));
 
   if (!activeStructure) return null;
 
@@ -380,6 +415,7 @@ export async function createOrRefreshStudentInvoice({
           classId: student.classId,
           armId: student.armId || null,
           feeStructureId: activeStructure._id,
+          studentType: targetType,
           lineItems: breakdown.lineItems,
           feeSubtotal: breakdown.feeSubtotal,
           transportationOption: breakdown.transportationOption,
@@ -426,6 +462,7 @@ export async function createOrRefreshStudentInvoice({
     sessionId: session._id,
     termId: term._id,
     feeStructureId: activeStructure._id,
+    studentType: targetType,
     lineItems: breakdown.lineItems,
     feeSubtotal: breakdown.feeSubtotal,
     transportationOption: breakdown.transportationOption,
@@ -502,27 +539,58 @@ export async function generateClassInvoicesForTerm({
   const { session, term } = await resolvePeriod(sessionId, termId);
   if (!session || !term) throw new Error('Academic session and term are required');
 
-  const structure =
-    feeStructure ||
-    (await FeeStructure.findOne({
-      classId,
-      sessionId: session._id,
-      termId: term._id,
-      status: 'active',
-    }).lean());
+  const students = await Student.find({ classId, status: 'active' }).lean();
+  const invoices = [];
 
-  if (!structure) {
+  if (feeStructure) {
+    const targetType = normalizeEnrollmentType(feeStructure.studentType);
+    const matchingStudents = students.filter(
+      (stu) => normalizeEnrollmentType(stu.enrollmentType) === targetType
+    );
+    for (const stu of matchingStudents) {
+      const inv = await createOrRefreshStudentInvoice({
+        studentId: stu._id,
+        sessionId: session._id,
+        termId: term._id,
+        feeStructure,
+        issueNow,
+        allowUpdateIssued,
+        adminUser,
+        req,
+      });
+      if (inv) invoices.push(inv);
+    }
+    return invoices;
+  }
+
+  const activeStructures = await FeeStructure.find({
+    classId,
+    sessionId: session._id,
+    termId: term._id,
+    status: 'active',
+  })
+    .sort({ version: -1, createdAt: -1 })
+    .lean();
+
+  const byType = new Map();
+  for (const fs of activeStructures) {
+    const t = normalizeEnrollmentType(fs.studentType);
+    if (!byType.has(t)) byType.set(t, fs);
+  }
+
+  if (byType.size === 0) {
     throw new Error('No active fee structure found for this class and academic term.');
   }
 
-  const students = await Student.find({ classId, status: 'active' }).lean();
-  const invoices = [];
   for (const stu of students) {
+    const stuType = normalizeEnrollmentType(stu.enrollmentType);
+    const matchedStructure = byType.get(stuType);
+    if (!matchedStructure) continue;
     const inv = await createOrRefreshStudentInvoice({
       studentId: stu._id,
       sessionId: session._id,
       termId: term._id,
-      feeStructure: structure,
+      feeStructure: matchedStructure,
       issueNow,
       allowUpdateIssued,
       adminUser,
@@ -535,17 +603,17 @@ export async function generateClassInvoicesForTerm({
 
 /**
  * Automatically generates the current term invoice for a newly registered student
- * ONLY if an active fee structure exists for their class in the current session/term.
+ * ONLY if an active fee structure exists for their class and enrollment type in the current session/term.
  */
 export async function maybeGenerateInvoiceForNewStudent(student, adminUser = null, req = null) {
   try {
     if (!student?.classId || !student?.sessionId || !student?.currentTermId) return null;
-    const activeStructure = await FeeStructure.findOne({
+    const activeStructure = await findActiveFeeStructure({
       classId: student.classId,
       sessionId: student.sessionId,
       termId: student.currentTermId,
-      status: 'active',
-    }).lean();
+      studentType: normalizeEnrollmentType(student.enrollmentType),
+    });
     if (!activeStructure) return null;
     return await createOrRefreshStudentInvoice({
       studentId: student._id,

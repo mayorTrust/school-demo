@@ -19,6 +19,7 @@ import {
   Receipt,
   Settings,
   UserCheck,
+  UserPlus,
   Users,
   Wallet,
   X,
@@ -75,6 +76,7 @@ const NAV_BY_ROLE = {
 
 const SCHOOL_MANAGEMENT_NAV = [
   { to: '/portal/admin/school/overview', label: 'Overview', icon: Wallet },
+  { to: '/portal/admin/school/registration', label: 'Student Registration', icon: UserPlus },
   { to: '/portal/admin/school/fees', label: 'Fee Structure', icon: FileSpreadsheet },
   { to: '/portal/admin/school/transportation', label: 'Transportation', icon: Bus },
   { to: '/portal/admin/school/students', label: 'Students', icon: Users },

@@ -40,6 +40,12 @@ const StudentSchema = new Schema(
       default: 'none',
       index: true,
     },
+    enrollmentType: {
+      type: String,
+      enum: ['preexisting', 'newly_enrolled'],
+      default: 'preexisting',
+      index: true,
+    },
     admissionDate: { type: String, default: '2024-09-09' },
     address: { type: String, default: '' },
     guardianName: { type: String, default: '' },
@@ -500,6 +506,12 @@ const FeeStructureSchema = new Schema(
     classId: { type: ObjectId, ref: 'Class', required: true, index: true },
     sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
     termId: { type: ObjectId, ref: 'Term', required: true, index: true },
+    studentType: {
+      type: String,
+      enum: ['preexisting', 'newly_enrolled'],
+      default: 'preexisting',
+      index: true,
+    },
     title: { type: String, required: true, trim: true },
     items: {
       type: Array,
@@ -562,6 +574,11 @@ const InvoiceSchema = new Schema(
     sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
     termId: { type: ObjectId, ref: 'Term', required: true, index: true },
     feeStructureId: { type: ObjectId, ref: 'FeeStructure', default: null },
+    studentType: {
+      type: String,
+      enum: ['preexisting', 'newly_enrolled'],
+      default: 'preexisting',
+    },
     lineItems: { type: Array, default: [] }, // [{ description, category, amount }]
     feeSubtotal: { type: Number, default: 0, min: 0 },
     transportationOption: { type: String, enum: ['none', 'one_way', 'two_way'], default: 'none' },
@@ -597,7 +614,7 @@ const PaymentSchema = new Schema(
     sessionId: { type: ObjectId, ref: 'AcademicSession', required: true, index: true },
     termId: { type: ObjectId, ref: 'Term', required: true, index: true },
     invoiceId: { type: ObjectId, ref: 'Invoice', default: null, index: true },
-    purpose: { type: String, required: true, trim: true },
+    purpose: { type: String, default: '', trim: true },
     purposeCategory: {
       type: String,
       enum: ['school_fees', 'transportation', 'books', 'custom'],

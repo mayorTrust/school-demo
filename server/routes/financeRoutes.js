@@ -20,6 +20,7 @@ import {
   getStudentFinanceSnapshot,
   getTransportCharge,
   getTransportConfigForPeriod,
+  normalizeEnrollmentType,
   normalizeTransportOption,
   notifyInvoiceIssued,
   recalculateInvoiceFinancials,
@@ -124,6 +125,42 @@ router.get('/overview', authenticate, authorize('admin'), async (req, res) => {
 // ---------------------------------------------------------------------------
 // B. Fee Structure (Admin only)
 // ---------------------------------------------------------------------------
+function inferFeeCategory(name, fallback = 'custom') {
+  const n = String(name || '').toLowerCase();
+  if (n.includes('tuition')) return 'tuition';
+  if (n.includes('exam')) return 'exam';
+  if (n.includes('ca ') || n === 'ca' || n.includes('continuous')) return 'ca';
+  if (n.includes('uniform')) return 'uniform';
+  if (n.includes('textbook') || n.includes('text book')) return 'textbooks';
+  if (n.includes('notebook') || n.includes('note book')) return 'notebooks';
+  if (n.includes('registration') || n.includes('levy')) return 'registration_levy';
+  return fallback || 'custom';
+}
+
+async function archiveOtherActiveStructures({ classId, sessionId, termId, studentType, excludeId = null }) {
+  const targetType = normalizeEnrollmentType(studentType);
+  const existingActives = await FeeStructure.find({
+    classId,
+    sessionId,
+    termId,
+    status: 'active',
+  }).lean();
+
+  const idsToArchive = existingActives
+    .filter((fs) => {
+      if (excludeId && String(fs._id) === String(excludeId)) return false;
+      return normalizeEnrollmentType(fs.studentType) === targetType;
+    })
+    .map((fs) => fs._id);
+
+  if (idsToArchive.length > 0) {
+    await FeeStructure.updateMany(
+      { _id: { $in: idsToArchive } },
+      { $set: { status: 'archived' } }
+    );
+  }
+}
+
 router.get('/fee-structures', authenticate, authorize('admin'), async (req, res) => {
   try {
     const query = {};
@@ -132,12 +169,22 @@ router.get('/fee-structures', authenticate, authorize('admin'), async (req, res)
     if (req.query.classId) query.classId = req.query.classId;
     if (req.query.status) query.status = req.query.status;
 
-    const structures = await FeeStructure.find(query)
+    let structures = await FeeStructure.find(query)
       .populate('classId', 'name level order')
       .populate('sessionId', 'name isCurrent')
       .populate('termId', 'name isCurrent')
       .sort({ createdAt: -1 })
       .lean();
+
+    structures = structures.map((fs) => ({
+      ...fs,
+      studentType: normalizeEnrollmentType(fs.studentType),
+    }));
+
+    if (req.query.studentType) {
+      const targetType = normalizeEnrollmentType(req.query.studentType);
+      structures = structures.filter((fs) => fs.studentType === targetType);
+    }
 
     res.json(structures);
   } catch (err) {
@@ -147,17 +194,29 @@ router.get('/fee-structures', authenticate, authorize('admin'), async (req, res)
 
 router.post('/fee-structures', authenticate, authorize('admin'), async (req, res) => {
   try {
-    const { classId, sessionId, termId, title, items, dueDate, notes, activateNow, generateInvoices } = req.body;
+    const {
+      classId,
+      sessionId,
+      termId,
+      studentType: rawStudentType,
+      title,
+      items,
+      dueDate,
+      notes,
+      activateNow,
+      generateInvoices,
+    } = req.body;
     if (!classId || !sessionId || !termId) {
       return res.status(400).json({ error: 'Class, academic session, and term are required.' });
     }
+    const studentType = normalizeEnrollmentType(rawStudentType);
     const cleanItems = (Array.isArray(items) ? items : [])
       .filter((i) => i && String(i.name || '').trim() && Number(i.amount) >= 0)
       .map((i) => ({
         id: i.id || crypto.randomUUID(),
         name: String(i.name).trim(),
-        description: String(i.description || '').trim(),
-        category: i.category || 'tuition',
+        description: '',
+        category: inferFeeCategory(i.name, i.category),
         amount: roundMoney(i.amount),
       }));
 
@@ -166,23 +225,25 @@ router.post('/fee-structures', authenticate, authorize('admin'), async (req, res
     }
 
     const subtotal = roundMoney(cleanItems.reduce((s, i) => s + i.amount, 0));
-    const priorCount = await FeeStructure.countDocuments({ classId, sessionId, termId });
+    const existingForClass = await FeeStructure.find({ classId, sessionId, termId }).lean();
+    const priorCount = existingForClass.filter(
+      (fs) => normalizeEnrollmentType(fs.studentType) === studentType
+    ).length;
     const cls = await ClassModel.findById(classId).lean();
     const term = await Term.findById(termId).lean();
 
     const shouldActivate = Boolean(activateNow);
     if (shouldActivate) {
-      await FeeStructure.updateMany(
-        { classId, sessionId, termId, status: 'active' },
-        { $set: { status: 'archived' } }
-      );
+      await archiveOtherActiveStructures({ classId, sessionId, termId, studentType });
     }
 
+    const typeLabel = studentType === 'newly_enrolled' ? 'Newly Enrolled' : 'Preexisting';
     const created = await FeeStructure.create({
       classId,
       sessionId,
       termId,
-      title: String(title || `${cls?.name || 'Class'} ${term?.name || 'Term'} Fees`).trim(),
+      studentType,
+      title: String(title || `${cls?.name || 'Class'} ${term?.name || 'Term'} ${typeLabel} Fees`).trim(),
       items: cleanItems,
       subtotal,
       status: shouldActivate ? 'active' : 'draft',
@@ -214,7 +275,7 @@ router.post('/fee-structures', authenticate, authorize('admin'), async (req, res
       action: shouldActivate ? 'ACTIVATE_FEE_STRUCTURE' : 'CREATE_FEE_STRUCTURE',
       resource: 'FeeStructure',
       resourceId: created._id,
-      details: `${created.title} (v${created.version}) · Subtotal ₦${subtotal.toLocaleString('en-NG')} · ${generatedInvoices.length} invoice(s) generated`,
+      details: `${created.title} [${typeLabel}] (v${created.version}) · Total ₦${subtotal.toLocaleString('en-NG')} · ${generatedInvoices.length} invoice(s) generated`,
       req,
     });
 
@@ -236,6 +297,9 @@ router.put('/fee-structures/:id', authenticate, authorize('admin'), async (req, 
     if (req.body.title !== undefined) updates.title = String(req.body.title).trim();
     if (req.body.dueDate !== undefined) updates.dueDate = String(req.body.dueDate);
     if (req.body.notes !== undefined) updates.notes = String(req.body.notes).trim();
+    if (existing.status === 'draft' && req.body.studentType !== undefined) {
+      updates.studentType = normalizeEnrollmentType(req.body.studentType);
+    }
 
     if (Array.isArray(req.body.items)) {
       const cleanItems = req.body.items
@@ -243,8 +307,8 @@ router.put('/fee-structures/:id', authenticate, authorize('admin'), async (req, 
         .map((i) => ({
           id: i.id || crypto.randomUUID(),
           name: String(i.name).trim(),
-          description: String(i.description || '').trim(),
-          category: i.category || 'tuition',
+          description: '',
+          category: inferFeeCategory(i.name, i.category),
           amount: roundMoney(i.amount),
         }));
       if (cleanItems.length === 0) {
@@ -256,16 +320,51 @@ router.put('/fee-structures/:id', authenticate, authorize('admin'), async (req, 
 
     const updated = await FeeStructure.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true });
 
+    let refreshedInvoicesCount = 0;
+    if (updated.status === 'active' && req.body.refreshUnpaidInvoices) {
+      const targetType = normalizeEnrollmentType(updated.studentType);
+      const classStudents = await Student.find({ classId: updated.classId, status: 'active' }).lean();
+      const matchingStudentIds = new Set(
+        classStudents
+          .filter((s) => normalizeEnrollmentType(s.enrollmentType) === targetType)
+          .map((s) => String(s._id))
+      );
+      const openInvoices = await Invoice.find({
+        classId: updated.classId,
+        sessionId: updated.sessionId,
+        termId: updated.termId,
+        status: { $in: ['draft', 'issued', 'partial'] },
+      }).lean();
+      for (const inv of openInvoices) {
+        if (!matchingStudentIds.has(String(inv.studentId))) continue;
+        await createOrRefreshStudentInvoice({
+          studentId: inv.studentId,
+          sessionId: updated.sessionId,
+          termId: updated.termId,
+          feeStructure: updated,
+          issueNow: inv.status !== 'draft',
+          allowUpdateIssued: true,
+          adminUser: req.user,
+          req,
+          notifyStudent: false,
+        });
+        refreshedInvoicesCount++;
+      }
+    }
+
     await logAudit({
       user: req.user,
       action: 'UPDATE_FEE_STRUCTURE',
       resource: 'FeeStructure',
       resourceId: updated._id,
-      details: `Updated ${updated.title} · Subtotal ₦${updated.subtotal.toLocaleString('en-NG')}`,
+      details: `Updated ${updated.title} · Total ₦${updated.subtotal.toLocaleString('en-NG')}${refreshedInvoicesCount ? ` · Refreshed ${refreshedInvoicesCount} invoice(s)` : ''}`,
       req,
     });
 
-    res.json(updated);
+    res.json({
+      ...(typeof updated.toObject === 'function' ? updated.toObject() : updated),
+      refreshedInvoicesCount,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -275,23 +374,22 @@ router.post('/fee-structures/:id/activate', authenticate, authorize('admin'), as
   try {
     const existing = await FeeStructure.findById(req.params.id).lean();
     if (!existing) return res.status(404).json({ error: 'Fee structure not found.' });
+    const studentType = normalizeEnrollmentType(existing.studentType);
 
-    // Preserve previous active fee structure by archiving it
-    await FeeStructure.updateMany(
-      {
-        classId: existing.classId,
-        sessionId: existing.sessionId,
-        termId: existing.termId,
-        status: 'active',
-        _id: { $ne: existing._id },
-      },
-      { $set: { status: 'archived' } }
-    );
+    // Preserve previous active fee structure of the same studentType by archiving it
+    await archiveOtherActiveStructures({
+      classId: existing.classId,
+      sessionId: existing.sessionId,
+      termId: existing.termId,
+      studentType,
+      excludeId: existing._id,
+    });
 
     const activated = await FeeStructure.findByIdAndUpdate(
       existing._id,
       {
         $set: {
+          studentType,
           status: 'active',
           activatedAt: new Date().toISOString(),
           activatedBy: req.user._id,
@@ -332,21 +430,41 @@ router.delete('/fee-structures/:id', authenticate, authorize('admin'), async (re
   try {
     const existing = await FeeStructure.findById(req.params.id).lean();
     if (!existing) return res.status(404).json({ error: 'Fee structure not found.' });
-    if (existing.status !== 'draft') {
+    if (existing.status === 'archived') {
       return res.status(400).json({
-        error: 'Only draft fee structures can be removed. Active and archived fee structures are preserved for historical integrity.',
+        error: 'Archived fee structures are preserved for historical integrity.',
       });
     }
+
+    const referencedCount = await Invoice.countDocuments({ feeStructureId: existing._id });
+    if (existing.status === 'active' && referencedCount > 0) {
+      await FeeStructure.findByIdAndUpdate(existing._id, {
+        $set: { status: 'archived', updatedBy: req.user._id },
+      });
+      await logAudit({
+        user: req.user,
+        action: 'ARCHIVE_FEE_STRUCTURE',
+        resource: 'FeeStructure',
+        resourceId: existing._id,
+        details: `Archived active fee structure ${existing.title} (referenced by ${referencedCount} invoice(s))`,
+        req,
+      });
+      return res.json({
+        archived: true,
+        message: 'Fee structure deactivated and archived (existing invoices preserved).',
+      });
+    }
+
     await FeeStructure.findByIdAndDelete(req.params.id);
     await logAudit({
       user: req.user,
-      action: 'DELETE_DRAFT_FEE_STRUCTURE',
+      action: 'DELETE_FEE_STRUCTURE',
       resource: 'FeeStructure',
       resourceId: existing._id,
-      details: `Removed draft fee structure ${existing.title}`,
+      details: `Removed fee structure ${existing.title}`,
       req,
     });
-    res.json({ message: 'Draft fee structure deleted.' });
+    res.json({ deleted: true, message: 'Fee structure deleted.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -690,8 +808,10 @@ router.get('/students', authenticate, authorize('admin'), async (req, res) => {
         const totalPaid = roundMoney(Math.max(0, stuPays.reduce((acc, p) => acc + Number(p.amount || 0), 0)));
         const outstandingBalance = roundMoney(stuInvs.reduce((acc, i) => acc + Number(i.balance || 0), 0));
         const opt = normalizeTransportOption(s.transportationOption);
+        const enrollmentType = normalizeEnrollmentType(s.enrollmentType);
         return {
           ...withComputedAge(s),
+          enrollmentType,
           transportationOption: opt,
           transportCharge: getTransportCharge(opt, transportConfig),
           invoiceCount: stuInvs.length,
@@ -702,6 +822,9 @@ router.get('/students', authenticate, authorize('admin'), async (req, res) => {
         };
       })
       .filter((s) => {
+        if (req.query.enrollmentType) {
+          if (s.enrollmentType !== normalizeEnrollmentType(req.query.enrollmentType)) return false;
+        }
         if (!q) return true;
         return (
           (s.fullName || '').toLowerCase().includes(q) ||

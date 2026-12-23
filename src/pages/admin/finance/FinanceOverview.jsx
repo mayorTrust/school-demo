@@ -217,7 +217,7 @@ export default function FinanceOverview() {
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-900 truncate">{p.snapshotStudentName}</p>
                           <p className="text-slate-500 truncate">
-                            {p.purpose} · {formatPaymentMethod(p.paymentMethod)} · {p.paymentDate}
+                            {p.paymentReference} · {formatPaymentMethod(p.paymentMethod)} · {p.paymentDate}
                           </p>
                         </div>
                         <span

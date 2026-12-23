@@ -8,6 +8,8 @@ import { useFinancePeriods } from '../../../hooks/useFinancePeriods.js';
 import api from '../../../services/api.js';
 import {
   calculateAgeFromDob,
+  enrollmentTypeBadge,
+  formatEnrollmentType,
   formatNaira,
   formatPaymentMethod,
   formatTransport,
@@ -167,7 +169,7 @@ export default function FinanceStudents() {
                       {selectedProfile.student.fullName}
                     </h2>
                     <p className="text-xs text-slate-600 mt-1">
-                      Age:{' '}
+                      Category: <strong>{formatEnrollmentType(selectedProfile.student.enrollmentType)}</strong> · Age:{' '}
                       <strong>
                         {calculateAgeFromDob(selectedProfile.student.dateOfBirth, selectedProfile.student.age) ?? '—'}
                       </strong>{' '}
@@ -258,9 +260,10 @@ export default function FinanceStudents() {
                         selectedProfile.payments.map((p) => (
                           <div key={p._id} className="p-3 text-xs flex items-center justify-between gap-2">
                             <div>
-                              <span className="font-semibold text-slate-900">{p.purpose}</span>
+                              <span className="font-mono font-semibold text-slate-900">{p.paymentReference}</span>
                               <span className="block text-slate-500">
-                                {p.paymentDate} · {formatPaymentMethod(p.paymentMethod)} · {p.paymentReference}
+                                {p.paymentDate} · {formatPaymentMethod(p.paymentMethod)}
+                                {p.transactionReference ? ` · ${p.transactionReference}` : ''}
                                 {p.isReversed ? ' · Reversed' : p.entryType === 'reversal' ? ' · Reversal' : ''}
                               </span>
                             </div>
@@ -315,7 +318,16 @@ export default function FinanceStudents() {
                     <tr key={s._id}>
                       <td className="py-3 px-6 font-mono text-xs text-slate-600">{s.studentId}</td>
                       <td className="py-3 px-4">
-                        <span className="font-semibold text-slate-900">{s.fullName}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-900">{s.fullName}</span>
+                          <span
+                            className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border ${enrollmentTypeBadge(
+                              s.enrollmentType
+                            )}`}
+                          >
+                            {formatEnrollmentType(s.enrollmentType)}
+                          </span>
+                        </div>
                         <span className="block text-xs text-slate-500">
                           Age {calculateAgeFromDob(s.dateOfBirth, s.age) ?? '—'}
                         </span>

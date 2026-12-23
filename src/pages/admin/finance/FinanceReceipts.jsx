@@ -183,7 +183,7 @@ export default function FinanceReceipts() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-xs">
-                        <span className="font-medium text-slate-900 block">{r.invoiceNumber || r.purpose}</span>
+                        <span className="font-medium text-slate-900 block">{r.invoiceNumber || 'Direct Payment'}</span>
                         <span className="font-mono text-slate-500">{r.paymentDate}</span>
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-700">{formatPaymentMethod(r.paymentMethod)}</td>
